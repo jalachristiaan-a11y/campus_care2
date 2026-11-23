@@ -1,6 +1,8 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
+require('../config/loadEnv.cjs');
+
 const root = path.join(__dirname, '..');
 const viteCli = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
 const services = [

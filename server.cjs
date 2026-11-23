@@ -1,15 +1,19 @@
-require('dotenv').config();
+require('./config/loadEnv.cjs');
 
 const express = require('express');
 const path = require('node:path');
 const db = require('./config/db.cjs');
+const logDatabaseError = require('./config/dbError.cjs');
 const authRoutes = require('./routes/authRoutes.cjs');
 const complaintRoutes = require('./routes/complaintRoutes.cjs');
 const noticeRoutes = require('./routes/noticeRoutes.cjs');
 const settingsRoutes = require('./routes/settingsRoutes.cjs');
 const csrfProtection = require('./middleware/csrfProtection.cjs');
+const { authenticateSession, authorizeRoles } = require('./middleware/authMiddleware.cjs');
 
 const app = express();
+const distDirectory = path.join(__dirname, 'dist');
+const requireAdmin = [authenticateSession, authorizeRoles('admin')];
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -27,12 +31,13 @@ app.get('/api/health', async (req, res) => {
     await db.query('SELECT 1');
     return res.json({ status: 'ok', database: 'connected' });
   } catch (error) {
-    console.error('Health check database error:', error);
+    logDatabaseError('Health check database error', error);
     return res.status(503).json({ status: 'error', database: 'unavailable' });
   }
 });
 
-const distDirectory = path.join(__dirname, 'dist');
+require('./routes/AnalyticsRoutes.cjs')({ app, pool: db, requireAdmin });
+
 app.use(express.static(distDirectory));
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/')) {
@@ -53,7 +58,7 @@ db.query('SELECT 1')
     });
   })
   .catch(async (error) => {
-    console.error('Unable to start CampusCare API because PostgreSQL is unavailable:', error.message);
+    logDatabaseError('Unable to start CampusCare API because PostgreSQL is unavailable', error);
     await db.end();
     process.exitCode = 1;
   });

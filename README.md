@@ -2,12 +2,12 @@
 
 ## Run locally
 
-1. Configure the PostgreSQL connection in `.env`.
+1. Configure the PostgreSQL connection in `.env`. CampusCare loads `..\.env` when it exists; otherwise it loads the project-root `.env`.
 2. Run `npm install` once to install project dependencies.
 3. Run `npm run db:init` to create or update the database tables.
 4. Run `npm run dev` in PowerShell and open the local URL printed by Vite.
 
-Run `npm run db:init` again after pulling changes that update the database schema. The command preserves existing records.
+Run `npm run db:init` again after pulling changes that update the database schema. It runs transactionally and preserves existing rows, but may map legacy complaint statuses or add missing complaint activity entries. It aborts and rolls back if the existing complaints schema is incompatible; plan a reviewed, data-preserving migration rather than resetting the database.
 
 ## Login sessions
 

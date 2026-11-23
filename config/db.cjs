@@ -1,4 +1,5 @@
 const { Pool } = require('pg');
+const logDatabaseError = require('./dbError.cjs');
 
 const connectionString = process.env.DATABASE_URL;
 const missingSettings = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']
@@ -20,7 +21,7 @@ const pool = new Pool(connectionString
     });
 
 pool.on('error', (error) => {
-  console.error('Unexpected PostgreSQL pool error:', error);
+  logDatabaseError('Unexpected PostgreSQL pool error', error);
 });
 
 module.exports = pool;

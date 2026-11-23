@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('../config/loadEnv.cjs');
 
 const bcrypt = require('bcryptjs');
 const db = require('../config/db.cjs');
