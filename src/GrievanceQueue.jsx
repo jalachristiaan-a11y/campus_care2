@@ -10,6 +10,7 @@ import {
   Search,
   Bell,
   Calendar,
+  ChevronDown,
   Clock,
   CheckCircle2,
   FileText,
@@ -30,7 +31,6 @@ import campusCareLogo from './assets/campuscare-logo.png';
 import { compareOpenComplaintsFirst } from './complaintOrdering.js';
 import { getUrgencyLevel } from './urgencyLevels.js';
 import useScrollReveal from './useScrollReveal.js';
-import WebAnalytics from './WebAnalytics.jsx';
 
 const departmentList = [
   'CPPO Facilities & Plant',
@@ -131,6 +131,8 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('Grievance Queue');
   const [activeTab, setActiveTab] = useState('All Cases');
+  const [analyticsRange, setAnalyticsRange] = useState('Last 28 days');
+  const [analyticsGranularity, setAnalyticsGranularity] = useState('Daily');
   const [openMenuId, setOpenMenuId] = useState(null);
   const [selectedCase, setSelectedCase] = useState(null);
   const [selectedCor, setSelectedCor] = useState(null);
@@ -440,21 +442,6 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     setResponseMessage('');
     setResolutionNote('');
     setActivityError('');
-  };
-
-  const handleViewAnalyticsComplaint = (ticket) => {
-    const caseItem = cases.find((item) => (
-      item.grievanceId === ticket
-      || item.id === ticket
-      || item.id.slice(1) === ticket
-    ));
-    if (!caseItem) {
-      showNotification('This complaint is not available in the admin queue.', 'error');
-      return;
-    }
-
-    setActiveNav('Grievance Queue');
-    openCaseDetails(caseItem);
   };
 
   const navItems = [
@@ -800,6 +787,27 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     { label: 'Closed', count: cases.filter((c) => c.status === 'Closed').length }
   ];
 
+  const analyticsDays = Number(analyticsRange.match(/\d+/)?.[0] || 28);
+  const analyticsStart = useMemo(
+    () => new Date(analyticsNow - analyticsDays * 86400000),
+    [analyticsDays, analyticsNow],
+  );
+  const analyticsCases = useMemo(() => cases.filter((caseItem) => (
+    Date.parse(caseItem.submittedAt) >= analyticsStart.getTime()
+  )), [cases, analyticsStart]);
+  const resolvedAnalyticsCount = analyticsCases.filter((caseItem) => ['Resolved', 'Closed'].includes(caseItem.status)).length;
+  const pendingAnalyticsCount = analyticsCases.filter((caseItem) => (
+    !['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(caseItem.status)
+  )).length;
+  const categoryStats = useMemo(() => {
+    const stats = new Map();
+    analyticsCases.forEach((caseItem) => {
+      stats.set(caseItem.category, (stats.get(caseItem.category) || 0) + 1);
+    });
+    return [...stats.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((left, right) => right.count - left.count);
+  }, [analyticsCases]);
   const departmentStats = useMemo(() => {
     const stats = new Map();
     cases.forEach((caseItem) => {
@@ -810,6 +818,39 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     });
     return [...stats.values()].sort((left, right) => left.name.localeCompare(right.name));
   }, [cases]);
+  const analyticsDepartmentStats = useMemo(() => {
+    const stats = new Map();
+    analyticsCases.forEach((caseItem) => {
+      const current = stats.get(caseItem.assignedDesk) || { name: caseItem.assignedDesk, count: 0 };
+      current.count += 1;
+      stats.set(caseItem.assignedDesk, current);
+    });
+    return [...stats.values()].sort((left, right) => right.count - left.count);
+  }, [analyticsCases]);
+  const trendIntervalDays = analyticsGranularity === 'Daily' ? 1 : analyticsGranularity === 'Weekly' ? 7 : 30;
+  const trendBucketCount = Math.max(1, Math.ceil(analyticsDays / trendIntervalDays));
+  const analyticsTrend = Array(trendBucketCount).fill(0);
+  analyticsCases.forEach((caseItem) => {
+    const daysAgo = (analyticsNow - Date.parse(caseItem.submittedAt)) / 86400000;
+    const bucket = Math.min(trendBucketCount - 1, Math.floor((analyticsDays - daysAgo) / trendIntervalDays));
+    if (bucket >= 0) analyticsTrend[bucket] += 1;
+  });
+  const trendMaximum = Math.max(1, ...analyticsTrend);
+  const trendPoints = analyticsTrend.map((value, index) => {
+    const x = 46 + (index / Math.max(1, analyticsTrend.length - 1)) * 534;
+    const y = 178 - (value / trendMaximum) * 150;
+    return { x, y };
+  });
+  const trendLine = trendPoints.map(({ x, y }) => `${x},${y}`).join(' ');
+  const trendArea = `46,178 ${trendLine} 580,178`;
+  const trendLabelIndexes = [0, Math.floor((trendBucketCount - 1) / 2), trendBucketCount - 1]
+    .filter((index, position, indexes) => indexes.indexOf(index) === position);
+  const trendLabels = trendLabelIndexes.map((index) => {
+      const date = new Date(analyticsStart.getTime() + index * trendIntervalDays * 86400000);
+      return analyticsGranularity === 'Monthly'
+        ? date.toLocaleDateString(undefined, { month: 'short' })
+        : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    });
   const startOfToday = new Date(analyticsNow);
   startOfToday.setHours(0, 0, 0, 0);
   const incomingTodayCount = cases.filter((caseItem) => (
@@ -1468,7 +1509,196 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
             {/* 4. WEB ANALYTICS */}
             {activeNav === 'Web Analytics' && (
-              <WebAnalytics onViewComplaint={handleViewAnalyticsComplaint} />
+              <div className="admin-analytics space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-800 leading-tight">Complaint Analytics</h2>
+                    <p className="text-xs text-slate-500 mt-1">Counts and trends calculated from saved complaint records.</p>
+                  </div>
+                  <label className="relative">
+                    <span className="sr-only">Analytics date range</span>
+                    <Calendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                    <select
+                      value={analyticsRange}
+                      onChange={(event) => setAnalyticsRange(event.target.value)}
+                      className="appearance-none rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#800020]/20"
+                    >
+                      <option>Last 7 days</option>
+                      <option>Last 28 days</option>
+                      <option>Last 90 days</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  </label>
+                </div>
+
+                <p className="text-[10px] text-slate-400">
+                  {analyticsRange} · Website visits and traffic sources are not collected by this installation.
+                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Complaints', value: analyticsCases.length, color: 'rose', Icon: FileText },
+                    { label: 'Resolved', value: resolvedAnalyticsCount, color: 'emerald', Icon: CheckCircle2 },
+                    { label: 'Open', value: pendingAnalyticsCount, color: 'amber', Icon: Clock },
+                    {
+                      label: 'Student Filers',
+                      value: new Set(analyticsCases.map((caseItem) => caseItem.recipientEmail || caseItem.studentId).filter(Boolean)).size,
+                      color: 'blue',
+                      Icon: Users,
+                    }
+                  ].map(({ label, value, color, Icon }, index) => {
+                    const colors = {
+                      blue: 'bg-sky-50 border-sky-100 text-sky-600',
+                      rose: 'bg-rose-50 border-rose-100 text-rose-700',
+                      emerald: 'bg-emerald-50 border-emerald-100 text-emerald-600',
+                      amber: 'bg-amber-50 border-amber-100 text-amber-600'
+                    };
+                    return (
+                      <article
+                        key={`${label}-${analyticsRange}-${value}`}
+                        className={`admin-analytics__metric min-w-0 rounded-xl border p-3.5 sm:p-4 ${colors[color]}`}
+                        style={{ '--analytics-stagger': `${index * 65}ms` }}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="truncate text-[11px] font-medium text-slate-600">{label}</span>
+                        </div>
+                        <p className="mt-2 text-2xl font-bold leading-none text-slate-800">{value}</p>
+                        <p className="mt-2 text-[11px] font-medium text-slate-500">In selected period</p>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-5" aria-labelledby="user-activity-title">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <h3 id="user-activity-title" className="text-sm font-bold text-slate-800">Complaint Submissions</h3>
+                      <div className="flex rounded-lg bg-slate-50 p-0.5" aria-label="Chart interval">
+                        {['Daily', 'Weekly', 'Monthly'].map((interval) => (
+                          <button
+                            key={interval}
+                            type="button"
+                            onClick={() => setAnalyticsGranularity(interval)}
+                            aria-pressed={analyticsGranularity === interval}
+                            className={`rounded-md px-2 py-1 text-[10px] font-medium transition-colors ${
+                              analyticsGranularity === interval
+                                ? 'bg-[#b5264a] text-white shadow-sm'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            {interval}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <svg
+                      key={`${analyticsRange}-${analyticsGranularity}`}
+                      viewBox="0 0 600 220"
+                      className="h-48 w-full"
+                      role="img"
+                      aria-label={`${analyticsGranularity} complaint submission trend`}
+                    >
+                      {[0, 1, 2, 3, 4].map((step) => {
+                        const tick = Math.round((trendMaximum * step) / 4);
+                        const y = 178 - (step / 4) * 150;
+                        return (
+                          <g key={step}>
+                            <line x1="42" x2="588" y1={y} y2={y} stroke="#edf1f4" strokeWidth="1" />
+                            <text x="32" y={y + 3} textAnchor="end" fill="#64748b" fontSize="10">{tick}</text>
+                          </g>
+                        );
+                      })}
+                      <polygon className="admin-analytics__trend-area" points={trendArea} fill="#b5264a" opacity="0.08" />
+                      <polyline
+                        className="admin-analytics__trend-line"
+                        points={trendLine}
+                        pathLength="1"
+                        fill="none"
+                        stroke="#b5264a"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {trendPoints.map(({ x, y }, index) => (
+                        <circle
+                          key={`${x}-${index}`}
+                          className="admin-analytics__trend-point"
+                          style={{ '--analytics-stagger': `${Math.min(index * 12, 240)}ms` }}
+                          cx={x}
+                          cy={y}
+                          r="3.5"
+                          fill="white"
+                          stroke="#b5264a"
+                          strokeWidth="2"
+                        />
+                      ))}
+                      {trendLabels.map((label, index) => {
+                        const bucketIndex = trendLabelIndexes[index];
+                        const x = 46 + (bucketIndex / Math.max(1, analyticsTrend.length - 1)) * 534;
+                        return <text key={label} x={x} y="205" textAnchor="middle" fill="#64748b" fontSize="10">{label}</text>;
+                      })}
+                    </svg>
+                  </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-3" aria-labelledby="category-analytics-title">
+                    <h3 id="category-analytics-title" className="mb-4 text-sm font-bold text-slate-800">By Category</h3>
+                    <div className="space-y-3.5" key={analyticsRange}>
+                      {categoryStats.map((item, index) => {
+                        const percent = analyticsCases.length
+                          ? Math.round((item.count / analyticsCases.length) * 100)
+                          : 0;
+                        return (
+                        <div
+                          key={item.name}
+                          className="admin-analytics__category"
+                          style={{ '--analytics-stagger': `${Math.min(index * 55, 330)}ms` }}
+                        >
+                          <div className="mb-1 flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-700">{item.name}</span>
+                            <span className="text-slate-500">{item.count} ({percent}%)</span>
+                          </div>
+                          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="admin-analytics__category-bar h-full rounded-full bg-[#b5264a]"
+                              style={{ width: `${percent}%`, '--analytics-stagger': `${Math.min(index * 55, 330)}ms` }}
+                            />
+                          </div>
+                        </div>
+                        );
+                      })}
+                      {categoryStats.length === 0 && <p className="text-xs text-slate-500">No complaints in this period.</p>}
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-4" aria-labelledby="desk-analytics-title">
+                    <h3 id="desk-analytics-title" className="mb-2 text-sm font-bold text-slate-800">By Assigned Desk</h3>
+                    <div className="divide-y divide-slate-100" key={analyticsRange}>
+                      {analyticsDepartmentStats.map((department, index) => (
+                        <div
+                          key={department.name}
+                          className="admin-analytics__department flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-1"
+                          style={{ '--analytics-stagger': `${Math.min(index * 45, 270)}ms` }}
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                            <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[11px] font-semibold text-slate-700">{department.name}</p>
+                          </div>
+                          <span className="shrink-0 text-[10px] text-slate-500">{department.count}</span>
+                        </div>
+                      ))}
+                      {analyticsDepartmentStats.length === 0 && (
+                        <p className="py-2 text-xs text-slate-500">No assigned cases in this period.</p>
+                      )}
+                    </div>
+                  </section>
+                </div>
+
+              </div>
             )}
 
             {/* 5. STUDENT FILERS */}
