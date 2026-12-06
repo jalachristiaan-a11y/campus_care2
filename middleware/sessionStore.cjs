@@ -68,12 +68,14 @@ const authenticateSession = async (req, res, next) => {
   try {
     const result = await db.query(
       `SELECT u.id, u.full_name, u.email, u.role, u.department_id,
+              u.is_active, u.must_change_password,
               u.email_verified_at, u.cor_status, u.cor_submitted_at,
               u.cor_document->>'name' AS cor_file_name, d.name AS department
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN departments d ON d.id = u.department_id
        WHERE s.token_hash = $1 AND s.expires_at > CURRENT_TIMESTAMP
+         AND u.is_active = TRUE
        LIMIT 1`,
       [hashSessionId(sessionId)]
     );
@@ -88,8 +90,21 @@ const authenticateSession = async (req, res, next) => {
       id: user.id,
       role: user.role,
       department_id: user.department_id,
+      must_change_password: user.must_change_password,
     };
     req.sessionUser = user;
+    const isPasswordChangeRequest = req.baseUrl === '/api/auth'
+      && req.method === 'POST'
+      && req.path === '/password/change';
+    const isSessionRequest = req.baseUrl === '/api/auth'
+      && req.method === 'GET'
+      && req.path === '/session';
+    if (user.must_change_password && !isPasswordChangeRequest && !isSessionRequest) {
+      return res.status(403).json({
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Change your temporary password before continuing.',
+      });
+    }
     return next();
   } catch (error) {
     console.error('Session authentication error:', error);

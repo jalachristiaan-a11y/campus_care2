@@ -4,6 +4,12 @@ const crypto = require('node:crypto');
 const nodemailer = require('nodemailer');
 const db = require('../config/db.cjs');
 const {
+  ADMIN_ROLES,
+  ROLES,
+  canManageAccountRole,
+  canManageStaffAccounts,
+} = require('../middleware/rolePermissions.cjs');
+const {
   authenticateSession,
   clearSessionCookie,
   createSession,
@@ -16,6 +22,7 @@ const STUDENT_ID_PATTERN = /^\d{4}-?\d{4,5}$/;
 const WMSU_EMAIL_PATTERN = /^[^\s@]+@wmsu\.edu\.ph$/i;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_BYTES = 72;
+const ACCOUNT_ID_PATTERN = /^[a-zA-Z0-9-]{1,20}$/;
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const OTP_SEND_LIMIT = 5;
 const OTP_MAX_ATTEMPTS = 5;
@@ -36,6 +43,8 @@ const formatUser = (user) => ({
   corSubmitted: Boolean(user.cor_submitted_at),
   cor_file_name: user.cor_file_name || null,
   corFileName: user.cor_file_name || null,
+  isActive: user.is_active !== false,
+  mustChangePassword: Boolean(user.must_change_password),
 });
 
 const createMailer = () => {
@@ -52,6 +61,227 @@ const createMailer = () => {
     },
   });
 };
+
+router.get('/accounts', authenticateSession, async (req, res) => {
+  if (!canManageStaffAccounts(req.user.role)) {
+    return res.status(403).json({ message: 'You do not have permission to manage staff accounts.' });
+  }
+
+  const visibleRoles = req.user.role === ROLES.SUPERADMIN
+    ? [ROLES.STAFF, ROLES.ADMIN]
+    : [ROLES.STAFF];
+  try {
+    const result = await db.query(
+      `SELECT u.id, u.full_name, u.email, u.role, u.department_id, u.is_active,
+              u.created_at, d.name AS department
+       FROM users u
+       LEFT JOIN departments d ON d.id = u.department_id
+       WHERE u.role = ANY($1::varchar[])
+       ORDER BY u.role, u.full_name, u.id`,
+      [visibleRoles],
+    );
+    return res.json({ accounts: result.rows });
+  } catch (error) {
+    console.error('Account list load error:', error);
+    return res.status(500).json({ message: 'Unable to load staff accounts.' });
+  }
+});
+
+router.post('/accounts', authenticateSession, async (req, res) => {
+  if (!canManageStaffAccounts(req.user.role)) {
+    return res.status(403).json({ message: 'You do not have permission to create staff accounts.' });
+  }
+
+  const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const role = typeof req.body?.role === 'string' ? req.body.role : '';
+  const allowedRoles = [ROLES.STAFF, ROLES.ADMIN]
+    .filter((targetRole) => canManageAccountRole(req.user.role, targetRole));
+
+  if (
+    !ACCOUNT_ID_PATTERN.test(id)
+    || !fullName
+    || fullName.length > 100
+    || !WMSU_EMAIL_PATTERN.test(email)
+    || email.length > 100
+    || !allowedRoles.includes(role)
+  ) {
+    return res.status(400).json({
+      message: 'Enter a valid account ID, full name, WMSU email, and an allowed role.',
+    });
+  }
+
+  const temporaryPassword = crypto.randomBytes(18).toString('base64url');
+  const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const result = await client.query(
+      `INSERT INTO users
+         (id, full_name, email, password_hash, role, department_id, is_active, must_change_password)
+       VALUES ($1, $2, $3, $4, $5, NULL, TRUE, TRUE)
+       RETURNING id, full_name, email, role, department_id, is_active, created_at`,
+      [id, fullName, email, passwordHash, role],
+    );
+    await client.query(
+      `INSERT INTO user_account_audit (actor_user_id, target_user_id, action, target_role)
+       VALUES ($1, $2, 'created', $3)`,
+      [req.user.id, id, role],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.status(201).json({
+      account: result.rows[0],
+      temporaryPassword,
+      message: 'Account created. Share the temporary password securely; it must be changed at first login.',
+    });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Account creation rollback error:', rollbackError);
+      }
+    }
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'That account ID or email is already in use.' });
+    }
+    console.error('Account creation error:', error);
+    return res.status(500).json({ message: 'Unable to create the account.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.patch('/accounts/:accountId/active', authenticateSession, async (req, res) => {
+  if (!canManageStaffAccounts(req.user.role)) {
+    return res.status(403).json({ message: 'You do not have permission to manage staff accounts.' });
+  }
+
+  const accountId = typeof req.params.accountId === 'string' ? req.params.accountId.trim() : '';
+  const isActive = req.body?.isActive;
+  if (!ACCOUNT_ID_PATTERN.test(accountId) || typeof isActive !== 'boolean') {
+    return res.status(400).json({ message: 'Provide a valid account ID and active status.' });
+  }
+
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const accountResult = await client.query(
+      `SELECT id, full_name, email, role, department_id, is_active, created_at
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [accountId],
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ message: 'Account not found.' });
+    }
+
+    if (!canManageAccountRole(req.user.role, account.role)) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(403).json({ message: 'You cannot change this account.' });
+    }
+
+    if (account.is_active === isActive) {
+      await client.query('COMMIT');
+      transactionStarted = false;
+      return res.json({ account: { ...account, is_active: isActive } });
+    }
+
+    const result = await client.query(
+      `UPDATE users
+       SET is_active = $1
+       WHERE id = $2
+       RETURNING id, full_name, email, role, department_id, is_active, created_at`,
+      [isActive, accountId],
+    );
+    if (!isActive) {
+      await client.query('DELETE FROM user_sessions WHERE user_id = $1', [accountId]);
+    }
+    await client.query(
+      `INSERT INTO user_account_audit (actor_user_id, target_user_id, action, target_role)
+       VALUES ($1, $2, $3, $4)`,
+      [req.user.id, accountId, isActive ? 'reactivated' : 'deactivated', account.role],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.json({ account: result.rows[0] });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Account status rollback error:', rollbackError);
+      }
+    }
+    console.error('Account status update error:', error);
+    return res.status(500).json({ message: 'Unable to update account status.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.post('/password/change', authenticateSession, async (req, res) => {
+  if (!req.user.must_change_password) {
+    return res.status(409).json({ message: 'A temporary password change is not required for this account.' });
+  }
+
+  const currentPassword = typeof req.body?.currentPassword === 'string'
+    ? req.body.currentPassword
+    : '';
+  const newPassword = typeof req.body?.newPassword === 'string'
+    ? req.body.newPassword
+    : '';
+  if (
+    !currentPassword
+    || newPassword.length < PASSWORD_MIN_LENGTH
+    || Buffer.byteLength(newPassword, 'utf8') > PASSWORD_MAX_BYTES
+  ) {
+    return res.status(400).json({
+      message: 'Enter your temporary password and a new password between 8 and 72 bytes.',
+    });
+  }
+
+  try {
+    const result = await db.query(
+      'SELECT password_hash FROM users WHERE id = $1 AND is_active = TRUE',
+      [req.user.id],
+    );
+    if (!result.rows[0] || !(await bcrypt.compare(currentPassword, result.rows[0].password_hash))) {
+      return res.status(400).json({ message: 'The temporary password is incorrect.' });
+    }
+    if (await bcrypt.compare(newPassword, result.rows[0].password_hash)) {
+      return res.status(400).json({ message: 'Choose a password different from your temporary password.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const updated = await db.query(
+      `UPDATE users
+       SET password_hash = $1, must_change_password = FALSE
+       WHERE id = $2 AND is_active = TRUE AND must_change_password = TRUE`,
+      [passwordHash, req.user.id],
+    );
+    if (updated.rowCount !== 1) {
+      return res.status(409).json({ message: 'Your temporary password was already changed. Sign in again.' });
+    }
+    return res.json({ message: 'Password changed successfully.' });
+  } catch (error) {
+    console.error('First-login password change error:', error);
+    return res.status(500).json({ message: 'Unable to change your password.' });
+  }
+});
 
 router.post('/verification/send', authenticateSession, async (req, res) => {
   if (req.user.role !== 'student') {
@@ -239,7 +469,7 @@ router.get('/cor', authenticateSession, async (req, res) => {
 });
 
 router.get('/students/pending', authenticateSession, async (req, res) => {
-  if (req.user.role !== 'admin') {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'Only administrators can review student verification records.' });
   }
   try {
@@ -259,7 +489,7 @@ router.get('/students/pending', authenticateSession, async (req, res) => {
 });
 
 router.patch('/students/:studentId/cor', authenticateSession, async (req, res) => {
-  if (req.user.role !== 'admin') {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'Only administrators can review COR submissions.' });
   }
   const studentId = typeof req.params.studentId === 'string' ? req.params.studentId : '';
@@ -370,22 +600,24 @@ router.post('/login', async (req, res) => {
       : '';
 
   if (!loginIdentifier || typeof password !== 'string' || !password) {
-    return res.status(400).json({ message: 'Student ID or email and password are required.' });
+    return res.status(400).json({ message: 'Account ID or WMSU email and password are required.' });
   }
 
   try {
     const result = await db.query(
       `SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.department_id,
+              u.is_active, u.must_change_password,
               u.email_verified_at, u.cor_status, u.cor_submitted_at,
               u.cor_document->>'name' AS cor_file_name, d.name AS department
        FROM users u
        LEFT JOIN departments d ON d.id = u.department_id
-       WHERE lower(u.email) = $1
+       WHERE u.is_active = TRUE
+         AND (lower(u.email) = $1
           OR lower(u.id) = $1
           OR (
             $1 ~ '^[0-9-]+$'
             AND regexp_replace(u.id, '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g')
-          )
+          ))
        LIMIT 1`,
       [loginIdentifier]
     );

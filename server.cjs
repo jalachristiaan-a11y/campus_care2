@@ -10,10 +10,11 @@ const noticeRoutes = require('./routes/noticeRoutes.cjs');
 const settingsRoutes = require('./routes/settingsRoutes.cjs');
 const csrfProtection = require('./middleware/csrfProtection.cjs');
 const { authenticateSession, authorizeRoles } = require('./middleware/authMiddleware.cjs');
+const { ADMIN_ROLES } = require('./middleware/rolePermissions.cjs');
 
 const app = express();
 const distDirectory = path.join(__dirname, 'dist');
-const requireAdmin = [authenticateSession, authorizeRoles('admin')];
+const requireAdmin = [authenticateSession, authorizeRoles(...ADMIN_ROLES)];
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();

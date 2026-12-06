@@ -1,17 +1,18 @@
 const express = require('express');
 const db = require('../config/db.cjs');
 const { authenticateSession, authorizeRoles } = require('../middleware/authMiddleware.cjs');
+const { ADMIN_ROLES } = require('../middleware/rolePermissions.cjs');
 
 const router = express.Router();
 router.use(authenticateSession);
 
 router.get('/', async (req, res) => {
-  if (!['student', 'admin'].includes(req.user.role)) {
+  if (req.user.role !== 'student' && !ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'You do not have permission to view notices.' });
   }
 
   try {
-    const result = req.user.role === 'admin'
+    const result = ADMIN_ROLES.includes(req.user.role)
       ? await db.query(
         `SELECT m.id, m.subject, m.message, m.type, m.sent_at,
                 u.email AS recipient_email, u.id AS recipient_student_id,
@@ -55,7 +56,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', authorizeRoles('admin'), async (req, res) => {
+router.post('/', authorizeRoles(...ADMIN_ROLES), async (req, res) => {
   const recipientEmail = typeof req.body?.recipientEmail === 'string'
     ? req.body.recipientEmail.trim().toLowerCase()
     : '';

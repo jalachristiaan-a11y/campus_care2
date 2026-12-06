@@ -1,13 +1,14 @@
 const express = require('express');
 const db = require('../config/db.cjs');
 const { authenticateSession, authorizeRoles } = require('../middleware/authMiddleware.cjs');
+const { ADMIN_ROLES } = require('../middleware/rolePermissions.cjs');
 
 const router = express.Router();
 
 router.use(authenticateSession);
 
 router.get('/', async (req, res) => {
-  if (!['student', 'admin'].includes(req.user.role)) {
+  if (req.user.role !== 'student' && !ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'You do not have permission to view portal settings.' });
   }
 
@@ -20,7 +21,7 @@ router.get('/', async (req, res) => {
       return res.status(503).json({ message: 'Portal settings are not initialized. Run npm run db:init.' });
     }
 
-    const settings = req.user.role === 'admin'
+    const settings = ADMIN_ROLES.includes(req.user.role)
       ? result.rows[0].value
       : { intakeOpen: result.rows[0].value.intakeOpen };
     return res.json({ settings });
@@ -30,7 +31,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.put('/', authorizeRoles('admin'), async (req, res) => {
+router.put('/', authorizeRoles(...ADMIN_ROLES), async (req, res) => {
   const { intakeOpen, slaHours, urgentSlaHours } = req.body || {};
   const parsedSlaHours = Number(slaHours);
   const parsedUrgentSlaHours = Number(urgentSlaHours);

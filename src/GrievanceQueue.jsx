@@ -31,6 +31,7 @@ import campusCareLogo from './assets/campuscare-logo.png';
 import { compareOpenComplaintsFirst } from './complaintOrdering.js';
 import { getUrgencyLevel } from './urgencyLevels.js';
 import useScrollReveal from './useScrollReveal.js';
+import './GrievanceQueue.css';
 
 const departmentList = [
   'CPPO Facilities & Plant',
@@ -67,7 +68,7 @@ const mapComplaintToCase = (complaint, slaSettings) => {
     location: complaint.location || '',
     attachment: complaint.attachment || null,
     avatar: (complaint.submittedByName || complaint.submittedBy || 'S').slice(0, 2).toUpperCase(),
-    avatarBg: 'bg-rose-100 text-[#800020]',
+    avatarBg: 'bg-slate-100 text-slate-800',
     category: complaint.category,
     urgency,
     urgencyLabel: getUrgencyLevel(urgency).label,
@@ -79,28 +80,8 @@ const mapComplaintToCase = (complaint, slaSettings) => {
     slaStatus: resolved ? 'resolved' : withdrawn ? 'withdrawn' : complaint.status === 'Rejected' ? 'rejected' : overdue ? 'urgent' : 'normal',
     assignedDesk: complaint.department || 'Awaiting assignment',
     status: complaint.status,
-    statusColor: complaint.statusClass === 'withdrawn'
-      ? 'text-slate-600 bg-slate-100'
-      : complaint.statusClass === 'closed'
-      ? 'text-emerald-600 bg-emerald-50'
-      : complaint.statusClass === 'rejected'
-        ? 'text-rose-700 bg-rose-50'
-      : complaint.statusClass === 'needs-info'
-        ? 'text-violet-700 bg-violet-50'
-      : complaint.statusClass === 'progress'
-        ? 'text-blue-600 bg-blue-50'
-        : 'text-amber-600 bg-amber-50',
-    dotColor: complaint.statusClass === 'withdrawn'
-      ? 'bg-slate-500'
-      : complaint.statusClass === 'closed'
-      ? 'bg-emerald-600'
-      : complaint.statusClass === 'rejected'
-        ? 'bg-rose-600'
-      : complaint.statusClass === 'needs-info'
-        ? 'bg-violet-600'
-      : complaint.statusClass === 'progress'
-        ? 'bg-blue-600'
-        : 'bg-amber-500',
+    statusColor: 'text-slate-700 bg-slate-100',
+    dotColor: 'bg-slate-500',
     submittedAt: complaint.submittedAt,
     type: complaint.title,
   };
@@ -129,6 +110,7 @@ const resolveNoticeRecipient = (recipientValue) => {
 export default function GrievanceQueue({ user = {}, onLogout }) {
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [activeNav, setActiveNav] = useState('Grievance Queue');
   const [activeTab, setActiveTab] = useState('All Cases');
   const [analyticsRange, setAnalyticsRange] = useState('Last 28 days');
@@ -166,6 +148,14 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   const [reviewersLoading, setReviewersLoading] = useState(true);
   const [reviewerSaving, setReviewerSaving] = useState(false);
   const [reviewerError, setReviewerError] = useState('');
+  const [accounts, setAccounts] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [accountsError, setAccountsError] = useState('');
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountsLoadAttempt, setAccountsLoadAttempt] = useState(0);
+  const [accountStatusSaving, setAccountStatusSaving] = useState({});
+  const [accountForm, setAccountForm] = useState({ id: '', fullName: '', email: '', role: 'staff' });
+  const [temporaryCredential, setTemporaryCredential] = useState(null);
 
   // Direct Notices State
   const [notices, setNotices] = useState([]);
@@ -179,9 +169,17 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   const [cases, setCases] = useState([]);
   const [casesLoading, setCasesLoading] = useState(true);
   const [casesError, setCasesError] = useState('');
+  const canManageAccounts = ['admin', 'superadmin'].includes(user.role);
+  const isSuperAdmin = user.role === 'superadmin';
+  const canManageAdminSettings = ['admin', 'superadmin'].includes(user.role);
   useScrollReveal(`${activeNav}:${activeTab}`);
   const [analyticsNow, setAnalyticsNow] = useState(0);
   const adminName = user.fullName || user.universityEmail?.split('@')[0] || 'Administrator';
+  const roleLabel = user.role === 'superadmin'
+    ? 'Super Admin'
+    : user.role === 'staff'
+      ? 'Staff'
+      : 'Administrator';
   const adminInitials = adminName
     .split(/[\s._-]+/)
     .filter(Boolean)
@@ -207,6 +205,10 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   useEffect(() => {
     let active = true;
     const loadSettings = async () => {
+      if (!canManageAdminSettings) {
+        setSettingsLoading(false);
+        return;
+      }
       try {
         const result = await apiRequest('/api/settings');
         if (!active) return;
@@ -228,7 +230,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     return () => {
       active = false;
     };
-  }, [settingsLoadAttempt]);
+  }, [canManageAdminSettings, settingsLoadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -291,11 +293,15 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   useEffect(() => {
     let active = true;
     const loadReviewers = async () => {
+      if (!['staff', 'admin', 'superadmin'].includes(user.role)) {
+        setReviewersLoading(false);
+        return;
+      }
       try {
         const result = await apiRequest('/api/complaints/reviewers');
         if (active) setReviewers(result.reviewers);
       } catch (error) {
-        if (active) setReviewerError(error instanceof Error ? error.message : 'Unable to load administrators.');
+        if (active) setReviewerError(error instanceof Error ? error.message : 'Unable to load caseworkers.');
       } finally {
         if (active) setReviewersLoading(false);
       }
@@ -304,11 +310,12 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user.role]);
 
   useEffect(() => {
     let active = true;
     const loadNotices = async () => {
+      if (!canManageAdminSettings) return;
       try {
         const result = await apiRequest('/api/notices');
         if (active) setNotices(result.notices);
@@ -323,7 +330,31 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [canManageAdminSettings]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAccounts = async () => {
+      if (!canManageAccounts || activeNav !== 'Staff & Accounts') return;
+      setAccountsLoading(true);
+      setAccountsError('');
+      try {
+        const result = await apiRequest('/api/auth/accounts');
+        if (active) setAccounts(result.accounts);
+      } catch (error) {
+        if (active) {
+          setAccountsError(error instanceof Error ? error.message : 'Unable to load staff accounts.');
+        }
+      } finally {
+        if (active) setAccountsLoading(false);
+      }
+    };
+
+    loadAccounts();
+    return () => {
+      active = false;
+    };
+  }, [activeNav, accountsLoadAttempt, canManageAccounts]);
 
   const adminNotifications = useMemo(
     () => cases
@@ -448,12 +479,70 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     { label: 'Live Grievances', icon: Radio },
     { label: 'Grievance Queue', icon: Inbox },
     { label: 'Departments', icon: Building2 },
-    { label: 'Web Analytics', icon: BarChart3 },
     { label: 'Student Filers', icon: Users },
-    { label: 'Verification Reviews', icon: CheckCircle2 },
-    { label: 'Direct Notices', icon: MessageSquare },
-    { label: 'Settings', icon: Settings }
+    ...(canManageAdminSettings ? [
+      { label: 'Web Analytics', icon: BarChart3 },
+      { label: 'Verification Reviews', icon: CheckCircle2 },
+      { label: 'Direct Notices', icon: MessageSquare },
+      { label: 'Settings', icon: Settings },
+    ] : []),
+    ...(canManageAccounts ? [{ label: 'Staff & Accounts', icon: UserPlus }] : []),
   ];
+
+  const handleCreateAccount = async (event) => {
+    event.preventDefault();
+    setAccountSaving(true);
+    setAccountsError('');
+    setTemporaryCredential(null);
+    try {
+      const result = await apiRequest('/api/auth/accounts', {
+        method: 'POST',
+        body: JSON.stringify(accountForm),
+      });
+      setTemporaryCredential({
+        accountId: result.account.id,
+        fullName: result.account.full_name,
+        password: result.temporaryPassword,
+      });
+      setAccountForm({ id: '', fullName: '', email: '', role: 'staff' });
+      setAccounts((currentAccounts) => [...currentAccounts, result.account]
+        .sort((left, right) => left.role.localeCompare(right.role) || left.full_name.localeCompare(right.full_name)));
+      showNotification(`${result.account.role === 'admin' ? 'Administrator' : 'Staff'} account created.`);
+    } catch (error) {
+      setAccountsError(error instanceof Error ? error.message : 'Unable to create the account.');
+    } finally {
+      setAccountSaving(false);
+    }
+  };
+
+  const handleAccountStatusChange = async (account) => {
+    const nextIsActive = !account.is_active;
+    setAccountStatusSaving((current) => ({ ...current, [account.id]: true }));
+    try {
+      const result = await apiRequest(`/api/auth/accounts/${encodeURIComponent(account.id)}/active`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: nextIsActive }),
+      });
+      setAccounts((currentAccounts) => currentAccounts.map((currentAccount) => (
+        currentAccount.id === result.account.id ? result.account : currentAccount
+      )));
+      showNotification(`${result.account.full_name} is now ${nextIsActive ? 'active' : 'deactivated'}.`);
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Unable to update account status.', 'error');
+    } finally {
+      setAccountStatusSaving((current) => ({ ...current, [account.id]: false }));
+    }
+  };
+
+  const handleCopyTemporaryPassword = async () => {
+    if (!temporaryCredential) return;
+    try {
+      await navigator.clipboard.writeText(temporaryCredential.password);
+      showNotification('Temporary password copied. Share it through a secure channel.');
+    } catch {
+      showNotification('Clipboard access is unavailable. Select and copy the password manually.', 'error');
+    }
+  };
 
   const handleUpdateComplaintStatus = async (caseId, status, note = '') => {
     const caseItem = cases.find((item) => item.id === caseId);
@@ -518,7 +607,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
   const handleAssignReviewer = async (caseItem, reviewerId) => {
     if (!caseItem || !reviewerId) {
-      const message = 'Choose an administrator before assigning this complaint.';
+      const message = 'Choose an active caseworker before assigning this complaint.';
       setReviewerError(message);
       showNotification(message, 'error');
       return null;
@@ -883,23 +972,121 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
             ? 'Closed'
             : 'Resolved',
   ];
+  const sidebarNotifications = (
+    <div className="admin-sidebar__notifications" ref={notificationPanelRef}>
+      <button
+        type="button"
+        className="admin-sidebar__notification-trigger"
+        aria-label={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={notificationsOpen}
+        aria-controls="admin-notification-panel"
+        title={isSidebarCollapsed ? 'Notifications' : undefined}
+        onClick={() => {
+          if (isSidebarCollapsed) setIsSidebarCollapsed(false);
+          setNotificationsOpen((isOpen) => !isOpen);
+        }}
+      >
+        <span className="admin-sidebar__notification-icon">
+          <Bell className="h-4 w-4" aria-hidden="true" />
+          {unreadNotificationCount > 0 && (
+            <span className="admin-sidebar__notification-count">
+              {unreadNotificationCount}
+            </span>
+          )}
+        </span>
+        <span className="admin-sidebar__nav-label">Notifications</span>
+      </button>
+
+      {notificationsOpen && (
+        <section
+          id="admin-notification-panel"
+          role="dialog"
+          aria-label="Admin notifications"
+          className="admin-sidebar__notification-panel rounded-xl border border-slate-200 bg-white shadow-lg"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-800">Notifications</h2>
+              <p className="text-[10px] text-slate-500">
+                {unreadNotificationCount ? `${unreadNotificationCount} unread` : 'All caught up'}
+              </p>
+            </div>
+            {unreadNotificationCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setReadNotificationIds(new Set(adminNotifications.map((item) => item.id)))}
+                className="text-[10px] font-semibold text-[#800020] hover:underline"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          {adminNotifications.length ? (
+            <ul className="max-h-80 overflow-y-auto">
+              {adminNotifications.map((item) => {
+                const isUnread = !readNotificationIds.has(item.id);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => openNotificationCase(item)}
+                      className={`flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-slate-50 ${
+                        isUnread ? 'bg-rose-50/40' : 'bg-white'
+                      }`}
+                    >
+                      <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.urgent ? 'bg-rose-500' : isUnread ? 'bg-[#800020]' : 'bg-slate-300'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-800">{item.title}</span>
+                          {isUnread && <span className="shrink-0 text-[9px] font-semibold text-[#800020]">NEW</span>}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.details}</span>
+                        <span className="mt-1 block text-[10px] text-slate-400">{item.status} · Open queue</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="px-4 py-8 text-center text-xs text-slate-500">No open grievance notifications.</p>
+          )}
+        </section>
+      )}
+    </div>
+  );
 
   return (
-    <div className="flex h-screen bg-slate-100 text-slate-700 font-sans p-2 sm:p-4">
+    <div className="admin-dashboard flex h-screen bg-slate-100 text-slate-700 p-2 sm:p-4">
       {/* Container Card */}
       <div className="flex flex-1 bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
         
         {/* Sidebar */}
-        <aside className={`admin-sidebar w-64 m-4 mr-0 rounded-2xl bg-gradient-to-b from-[#a00028] via-[#800020] to-[#66001a] p-5 flex flex-col justify-between hidden md:flex shrink-0 text-white${adminMenuOpen ? ' mobile-open' : ''}`}>
+        <aside className={`admin-sidebar m-4 mr-0 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between hidden md:flex shrink-0 text-slate-900${isSidebarCollapsed ? ' admin-sidebar--collapsed' : ''}${adminMenuOpen ? ' mobile-open' : ''}`}>
           <div>
             {/* Logo */}
-            <div className="flex items-center gap-3 mb-7">
-              <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/50 bg-white shadow-xs">
-                <img src={campusCareLogo} alt="" aria-hidden="true" className="h-full w-full object-contain" />
-              </div>
-              <div>
-                <h1 className="font-bold text-white text-sm tracking-tight leading-tight">CampusCare</h1>
-                <p className="text-[10px] font-bold text-white/70 tracking-wider uppercase">ADMIN PORTAL</p>
+            <div className="admin-sidebar__brand">
+              <button
+                type="button"
+                className="admin-sidebar-toggle"
+                aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!isSidebarCollapsed}
+                aria-controls="admin-sidebar-navigation"
+                title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setIsSidebarCollapsed((isCollapsed) => !isCollapsed)}
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <div className="admin-sidebar__brand-lockup">
+                <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <img src={campusCareLogo} alt="" aria-hidden="true" className="admin-brand-mark h-full w-full object-contain" />
+                </div>
+                <div className="admin-sidebar__wordmark">
+                  <h1 className="font-bold text-slate-900 text-sm tracking-tight leading-tight">CampusCare</h1>
+                  <p className="text-[10px] font-bold text-slate-500 tracking-wider uppercase">{roleLabel} Portal</p>
+                </div>
               </div>
             </div>
 
@@ -912,29 +1099,34 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                   <button
                     key={item.label}
                     type="button"
+                    aria-label={isSidebarCollapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={isSidebarCollapsed ? item.label : undefined}
                     onClick={() => {
                       setActiveNav(item.label);
                       setAdminMenuOpen(false);
                     }}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow] cursor-pointer ${
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-[color,background-color,border-color,box-shadow] cursor-pointer ${
                       isActive
-                        ? 'bg-white/20 text-white shadow-xs'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        ? 'bg-slate-100 text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-white/65'}`} />
-                    <span>{item.label}</span>
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="admin-sidebar__nav-label">{item.label}</span>
                   </button>
                 );
               })}
+              {sidebarNotifications}
             </nav>
           </div>
 
-          <div className="border-t border-white/20 pt-4">
+          <div className="border-t border-slate-200 pt-4">
             <button
               type="button"
               onClick={() => setLogoutConfirmationOpen(true)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label={isSidebarCollapsed ? 'Log out' : undefined}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
               title="Log out of Admin Portal"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -954,129 +1146,19 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col overflow-y-auto">
           
-          {/* Top Bar Header */}
-          <header className="sticky top-0 z-20 flex flex-col gap-3 bg-slate-50/95 px-4 py-4 sm:px-6 lg:px-8">
-            <div className="flex min-h-14 items-center justify-between gap-3 rounded-full border border-slate-200/80 bg-white/95 px-4 py-2.5 shadow-sm backdrop-blur-md sm:px-5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <button
-                  type="button"
-                  className="admin-menu-toggle md:hidden"
-                  aria-label={adminMenuOpen ? 'Close admin navigation' : 'Open admin navigation'}
-                  aria-expanded={adminMenuOpen}
-                  aria-controls="admin-sidebar-navigation"
-                  onClick={() => setAdminMenuOpen((isOpen) => !isOpen)}
-                >
-                  {adminMenuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
-                </button>
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-rose-200 bg-rose-50 text-[#800020]">
-                  <img src={campusCareLogo} alt="" aria-hidden="true" className="h-full w-full rounded-full object-contain" />
-                </span>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm font-bold tracking-tight text-slate-900">CampusCare</span>
-                  <span className="hidden rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500 sm:inline">ADMIN</span>
-                </span>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-                <span className="hidden sm:grid h-8 w-8 place-items-center rounded-full border-2 border-[#800020] bg-rose-50 text-[10px] font-extrabold text-[#800020]" aria-label={adminName}>
-                  {adminInitials || 'AD'}
-                </span>
-              <div className="relative" ref={notificationPanelRef}>
-                <button
-                  type="button"
-                  className="relative grid h-9 w-9 place-items-center rounded-full bg-slate-50 text-slate-600 transition-colors hover:bg-rose-50 hover:text-[#800020] cursor-pointer"
-                  aria-label={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ''}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={notificationsOpen}
-                  aria-controls="admin-notification-panel"
-                  onClick={() => setNotificationsOpen((isOpen) => !isOpen)}
-                >
-                  <Bell className="h-4 w-4" />
-                  {unreadNotificationCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#800020] px-1 text-[9px] font-bold text-white">
-                      {unreadNotificationCount}
-                    </span>
-                  )}
-                </button>
-
-                {notificationsOpen && (
-                  <section
-                    id="admin-notification-panel"
-                    role="dialog"
-                    aria-label="Admin notifications"
-                    className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-                  >
-                    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                      <div>
-                        <h2 className="text-sm font-bold text-slate-800">Notifications</h2>
-                        <p className="text-[10px] text-slate-500">
-                          {unreadNotificationCount ? `${unreadNotificationCount} unread` : 'All caught up'}
-                        </p>
-                      </div>
-                      {unreadNotificationCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setReadNotificationIds(new Set(adminNotifications.map((item) => item.id)))}
-                          className="text-[10px] font-semibold text-[#800020] hover:underline"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-
-                    {adminNotifications.length ? (
-                      <ul className="max-h-80 overflow-y-auto">
-                        {adminNotifications.map((item) => {
-                          const isUnread = !readNotificationIds.has(item.id);
-                          return (
-                            <li key={item.id}>
-                              <button
-                                type="button"
-                                onClick={() => openNotificationCase(item)}
-                                className={`flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-slate-50 ${
-                                  isUnread ? 'bg-rose-50/40' : 'bg-white'
-                                }`}
-                              >
-                                <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.urgent ? 'bg-rose-500' : isUnread ? 'bg-[#800020]' : 'bg-slate-300'}`} />
-                                <span className="min-w-0 flex-1">
-                                  <span className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-semibold text-slate-800">{item.title}</span>
-                                    {isUnread && <span className="shrink-0 text-[9px] font-semibold text-[#800020]">NEW</span>}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.details}</span>
-                                  <span className="mt-1 block text-[10px] text-slate-400">{item.status} · Open queue</span>
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : (
-                      <p className="px-4 py-8 text-center text-xs text-slate-500">No open grievance notifications.</p>
-                    )}
-                  </section>
-                )}
-              </div>
-
-            </div>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="truncate text-sm font-bold text-slate-800">{activeNav}</h2>
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search ticket #, filer, desk..."
-                    className="w-full bg-white hover:bg-slate-50 focus:bg-white border border-slate-200/80 rounded-full pl-9 pr-3.5 py-2 text-[11px] focus:outline-none focus:ring-2 focus:ring-[#800020]/20 transition-[border-color,box-shadow,background-color] placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-            </div>
-          </header>
+          <div className="admin-mobile-menu-bar">
+            <button
+              type="button"
+              className="admin-menu-toggle"
+              aria-label={adminMenuOpen ? 'Close admin navigation' : 'Open admin navigation'}
+              aria-expanded={adminMenuOpen}
+              aria-controls="admin-sidebar-navigation"
+              onClick={() => setAdminMenuOpen((isOpen) => !isOpen)}
+            >
+              {adminMenuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
+            </button>
+            <span className="text-sm font-bold text-slate-900">CampusCare {roleLabel}</span>
+          </div>
 
           {/* Mobile Navigation Tabs (when sidebar hidden) */}
           <div className="flex md:hidden items-center gap-2 overflow-x-auto p-3 border-b border-slate-100 bg-slate-50">
@@ -1169,7 +1251,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                 </div>
 
                 {/* Queue Table */}
-                <div className="mx-3 mb-3 mt-4 overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm sm:mx-5 sm:mb-5" data-scroll-reveal>
+                <div className="mx-3 mb-3 mt-4 overflow-hidden bg-white sm:mx-5 sm:mb-5" data-scroll-reveal>
                   <div className="flex flex-col gap-4 border-b border-slate-200 bg-gradient-to-r from-[#fff7f9] via-white to-white p-4 sm:p-5">
                     <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                       <div className="flex w-full max-w-md items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
@@ -1198,33 +1280,33 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       <div className="rounded-2xl border border-slate-200 bg-white p-3" data-scroll-reveal data-interactive-card>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Open cases</p>
-                        <p className="mt-2 text-2xl font-extrabold text-slate-900">{cases.filter((caseItem) => !['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(caseItem.status)).length}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Open cases</p>
+                        <p className="mt-2 text-3xl font-extrabold text-slate-900">{cases.filter((caseItem) => !['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(caseItem.status)).length}</p>
                       </div>
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3" data-scroll-reveal data-interactive-card>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-600">Awaiting review</p>
-                        <p className="mt-2 text-2xl font-extrabold text-amber-700">{cases.filter((caseItem) => caseItem.status === 'Under Review').length}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-600">Awaiting review</p>
+                        <p className="mt-2 text-3xl font-extrabold text-amber-700">{cases.filter((caseItem) => caseItem.status === 'Under Review').length}</p>
                       </div>
                       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-3" data-scroll-reveal data-interactive-card>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-blue-600">In progress</p>
-                        <p className="mt-2 text-2xl font-extrabold text-blue-700">{cases.filter((caseItem) => caseItem.status === 'In Progress').length}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">In progress</p>
+                        <p className="mt-2 text-3xl font-extrabold text-blue-700">{cases.filter((caseItem) => caseItem.status === 'In Progress').length}</p>
                       </div>
                       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3" data-scroll-reveal data-interactive-card>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-600">Resolved</p>
-                        <p className="mt-2 text-2xl font-extrabold text-emerald-700">{cases.filter((caseItem) => caseItem.status === 'Resolved').length}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-600">Resolved</p>
+                        <p className="mt-2 text-3xl font-extrabold text-emerald-700">{cases.filter((caseItem) => caseItem.status === 'Resolved').length}</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1020px] border-separate border-spacing-y-2 p-3 text-left text-xs">
+                    <table className="admin-grievance-table w-full min-w-[1020px] border-separate border-spacing-y-2 p-3 text-left text-xs">
                       <thead>
                         <tr className="text-slate-400 font-semibold uppercase tracking-[0.14em] text-[10px]">
-                          <th className="px-3 py-2">Id</th>
+                          <th className="min-w-[160px] px-3 py-2">ID</th>
                           <th className="px-3 py-2">Filer Info</th>
                           <th className="px-3 py-2">Category</th>
                           <th className="px-3 py-2">Urgency</th>
-                          <th className="px-3 py-2">SLA Time Remaining</th>
+                          <th className="px-3 py-2">SLA Remaining</th>
                           <th className="px-3 py-2">Assigned Desk</th>
                           <th className="px-3 py-2">Reviewer</th>
                           <th className="px-3 py-2">Status</th>
@@ -1266,7 +1348,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                                   : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
                               }`}
                             >
-                              <td className="rounded-l-2xl px-3 py-3 font-bold text-slate-800 font-mono text-xs">{item.id}</td>
+                              <td className="min-w-[160px] whitespace-nowrap rounded-l-2xl px-3 py-3 font-bold text-slate-800 font-mono text-xs">{item.id}</td>
                               <td className="px-3 py-3">
                                 <div className="flex items-center gap-2.5">
                                   <div className={`flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-bold shrink-0 ${item.avatarBg}`}>
@@ -1274,13 +1356,13 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                                   </div>
                                   <div>
                                     <span className="block text-sm font-semibold text-slate-700 leading-tight">{item.filer}</span>
-                                    <span className="text-[10px] text-slate-400">{item.studentId}</span>
+                                    <span className="text-xs text-slate-500">{item.studentId}</span>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-3 py-3 text-slate-600 font-semibold">{item.category}</td>
                               <td className="px-3 py-3">
-                                <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                                <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
                                   item.urgency >= 4
                                     ? 'bg-rose-100 text-rose-800'
                                     : item.urgency === 3
@@ -1295,11 +1377,11 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                                   {item.slaStatus === 'resolved' ? (
                                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                                   ) : (
-                                    <Clock className={`w-4 h-4 shrink-0 ${item.slaStatus === 'urgent' ? 'text-rose-500' : 'text-slate-400'}`} />
+                                    <Clock className={`w-4 h-4 shrink-0 ${item.slaStatus === 'urgent' ? 'admin-sla-overdue-icon text-rose-500' : 'text-slate-400'}`} />
                                   )}
                                   <span className={
                                     item.slaStatus === 'urgent'
-                                      ? 'text-rose-600 font-bold'
+                                      ? 'admin-sla-overdue'
                                       : item.slaStatus === 'resolved'
                                         ? 'text-emerald-600 font-semibold'
                                         : 'text-slate-600'
@@ -1317,7 +1399,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                                 {item.assignedReviewerName || 'Unassigned'}
                               </td>
                               <td className="px-3 py-3">
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-[11px]">
+                                <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-xs">
                                   <span className={`h-1.5 w-1.5 rounded-full ${item.dotColor}`}></span>
                                   <span className={item.statusColor.split(' ')[0]}>{item.status}</span>
                                 </div>
@@ -2021,6 +2103,196 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
               </div>
             )}
 
+            {activeNav === 'Staff & Accounts' && canManageAccounts && (
+              <section className="mx-auto max-w-6xl space-y-8">
+                <header className="space-y-2 border-b border-slate-200 pb-5">
+                  <h2 className="text-xl font-bold leading-tight text-slate-900 sm:text-2xl">Staff & Accounts</h2>
+                  <p className="max-w-3xl text-sm leading-6 text-slate-600">
+                    Create and deactivate staff accounts{isSuperAdmin ? ' and administrator accounts' : ''}.
+                    New accounts must change their temporary password when they first sign in.
+                  </p>
+                  {!isSuperAdmin && (
+                    <p className="text-xs font-medium text-slate-600">
+                      Administrators can manage Staff accounts. Only the Super Admin can manage administrator access.
+                    </p>
+                  )}
+                </header>
+
+                <form onSubmit={handleCreateAccount} className="space-y-4 border-b border-slate-200 pb-8">
+                  <h3 className="text-base font-semibold text-slate-900">Create an account</h3>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                      Account ID
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        maxLength={20}
+                        value={accountForm.id}
+                        onChange={(event) => setAccountForm({ ...accountForm, id: event.target.value })}
+                        placeholder="Staff ID"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500"
+                        required
+                      />
+                    </label>
+                    <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                      Full name
+                      <input
+                        type="text"
+                        autoComplete="name"
+                        maxLength={100}
+                        value={accountForm.fullName}
+                        onChange={(event) => setAccountForm({ ...accountForm, fullName: event.target.value })}
+                        placeholder="Full name"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500"
+                        required
+                      />
+                    </label>
+                    <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                      WMSU email
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        value={accountForm.email}
+                        onChange={(event) => setAccountForm({ ...accountForm, email: event.target.value })}
+                        placeholder="name@wmsu.edu.ph"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500"
+                        required
+                      />
+                    </label>
+                    <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                      Account role
+                      <select
+                        value={accountForm.role}
+                        onChange={(event) => setAccountForm({ ...accountForm, role: event.target.value })}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                      >
+                        <option value="staff">Staff</option>
+                        {isSuperAdmin && <option value="admin">Admin</option>}
+                      </select>
+                    </label>
+                  </div>
+                  {accountsError && (
+                    <p role="alert" className="text-sm font-medium text-rose-800">{accountsError}</p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={accountSaving}
+                    className="rounded-lg bg-[#800020] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#68001a] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {accountSaving ? 'Creating account…' : `Create ${accountForm.role === 'admin' ? 'Admin' : 'Staff'} account`}
+                  </button>
+                </form>
+
+                {temporaryCredential && (
+                  <aside className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4" aria-labelledby="temporary-password-title">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 id="temporary-password-title" className="text-sm font-semibold text-slate-900">
+                          Temporary password for {temporaryCredential.fullName} ({temporaryCredential.accountId})
+                        </h3>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">
+                          This is shown only once. Share it directly through a secure channel; the new user must replace it at first sign-in.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTemporaryCredential(null)}
+                        aria-label="Dismiss temporary password"
+                        className="rounded-md p-1 text-slate-600 hover:bg-slate-200"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <code className="select-all rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900">
+                        {temporaryCredential.password}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={handleCopyTemporaryPassword}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                      >
+                        Copy password
+                      </button>
+                    </div>
+                  </aside>
+                )}
+
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900">Current accounts</h3>
+                      <p className="mt-1 text-sm text-slate-600">Deactivation immediately signs the user out and blocks future sign-ins.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAccountsLoadAttempt((attempt) => attempt + 1)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                    >
+                      Refresh list
+                    </button>
+                  </div>
+
+                  {accountsLoading ? (
+                    <p role="status" className="py-6 text-sm text-slate-600">Loading accounts…</p>
+                  ) : accountsError ? (
+                    <p role="alert" className="py-3 text-sm font-medium text-rose-800">{accountsError}</p>
+                  ) : accounts.length === 0 ? (
+                    <p className="py-6 text-sm text-slate-600">No staff accounts have been created yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto border-y border-slate-200">
+                      <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
+                            <th scope="col" className="px-3 py-3 font-semibold">Account</th>
+                            <th scope="col" className="px-3 py-3 font-semibold">Role</th>
+                            <th scope="col" className="px-3 py-3 font-semibold">Status</th>
+                            <th scope="col" className="px-3 py-3 text-right font-semibold">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {accounts.map((account) => (
+                            <tr key={account.id} className="border-b border-slate-100 last:border-0">
+                              <td className="px-3 py-4">
+                                <span className="block font-semibold text-slate-900">{account.full_name}</span>
+                                <span className="mt-1 block text-xs text-slate-600">{account.id} · {account.email}</span>
+                              </td>
+                              <td className="px-3 py-4 capitalize text-slate-700">{account.role}</td>
+                              <td className="px-3 py-4">
+                                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                  account.is_active
+                                    ? 'bg-slate-100 text-slate-800'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}>
+                                  {account.is_active ? 'Active' : 'Deactivated'}
+                                </span>
+                              </td>
+                              <td className="px-3 py-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAccountStatusChange(account)}
+                                  disabled={Boolean(accountStatusSaving[account.id])}
+                                  className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                                    account.is_active
+                                      ? 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                                      : 'border-slate-400 text-slate-900 hover:bg-slate-100'
+                                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                                >
+                                  {accountStatusSaving[account.id]
+                                    ? 'Updating…'
+                                    : account.is_active ? 'Deactivate' : 'Reactivate'}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
           </div>
         </main>
       </div>
@@ -2095,14 +2367,14 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
             <header className="flex shrink-0 items-center justify-between border-b border-slate-200/80 bg-white px-4 py-3 sm:px-7 sm:py-4">
               <div className="flex items-center gap-3">
                 <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-800">
-                  CampusCare<br />Admin Portal
+                  CampusCare<br />{roleLabel} Portal
                 </div>
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3">
                 <div className="hidden text-right sm:block">
                   <p className="text-xs font-semibold text-slate-800">{adminName}</p>
-                  <p className="text-[10px] text-slate-500">Administrator</p>
+                  <p className="text-[10px] text-slate-500">{roleLabel}</p>
                 </div>
                 <div className="grid h-9 w-9 place-items-center rounded-full bg-[#f8e4d4] text-[10px] font-bold text-[#6b3f20]">
                   {adminInitials || 'AD'}
@@ -2263,14 +2535,14 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                       </p>
                       <p className="mt-1 max-w-xl text-[11px] text-slate-500">
                         {selectedCase.assignedReviewerId
-                          ? 'Choose another administrator to transfer the review; the student will be notified.'
+                          ? 'Choose another caseworker to transfer the review; the student will be notified.'
                           : 'Claim or assign this complaint to start review. The student will be notified and editing will be locked.'}
                       </p>
                     </div>
                     {!['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(selectedCase.status) ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="sr-only" htmlFor="complaint-reviewer-select">
-                          Choose a reviewing administrator
+                          Choose a reviewing caseworker
                         </label>
                         <select
                           id="complaint-reviewer-select"
@@ -2280,7 +2552,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                           className="min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
                         >
                           <option value="">
-                            {reviewersLoading ? 'Loading administrators…' : 'Choose administrator'}
+                            {reviewersLoading ? 'Loading caseworkers…' : 'Choose caseworker'}
                           </option>
                           {reviewers.map((reviewer) => (
                             <option key={reviewer.id} value={reviewer.id}>{reviewer.fullName}</option>
@@ -2305,7 +2577,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                     <p className="mt-2 text-xs text-rose-700" role="alert">{reviewerError}</p>
                   )}
                   {!reviewersLoading && reviewers.length === 0 && !reviewerError && (
-                    <p className="mt-2 text-xs text-slate-500">No administrator accounts are available to assign.</p>
+                    <p className="mt-2 text-xs text-slate-500">No active caseworker accounts are available to assign.</p>
                   )}
                 </section>
 
@@ -2502,7 +2774,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
                       {!['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(selectedCase.status) && (
                         <label className="block text-xs font-semibold text-slate-700" htmlFor="complaint-resolution-note">
-                          Administrator note (required to resolve, reject, or request information)
+                          Caseworker note (required to resolve, reject, or request information)
                           <textarea
                             id="complaint-resolution-note"
                             ref={resolutionNoteFieldRef}

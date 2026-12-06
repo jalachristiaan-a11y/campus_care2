@@ -14,7 +14,7 @@ const validInput = (
   fullName.trim().length > 0 &&
   fullName.trim().length <= 100 &&
   /^[^\s@]+@wmsu\.edu\.ph$/i.test(normalizedEmail) &&
-  ['student', 'admin'].includes(role) &&
+  ['student', 'staff', 'admin', 'superadmin'].includes(role) &&
   typeof password === 'string' &&
   password.length >= 8 &&
   Buffer.byteLength(password, 'utf8') <= 72
@@ -23,24 +23,52 @@ const validInput = (
 const provisionAccount = async () => {
   if (!validInput) {
     throw new Error(
-      'Usage: npm run account:add -- <id> "<full name>" <wmsu-email> [student|admin]. Set CAMPUSCARE_PROVISION_PASSWORD to an 8-72 byte password first.'
+      'Usage: npm run account:add -- <id> "<full name>" <wmsu-email> [student|staff|admin|superadmin]. Set CAMPUSCARE_PROVISION_PASSWORD to an 8-72 byte password first.'
     );
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await db.query(
-    `INSERT INTO users (id, full_name, email, password_hash, role, department_id)
-     VALUES ($1, $2, $3, $4, $5, NULL)`,
-    [id.trim(), fullName.trim(), normalizedEmail, passwordHash, role]
-  );
+  const client = await db.connect();
+  let transactionStarted = false;
+  try {
+    await client.query('BEGIN');
+    transactionStarted = true;
+    await client.query(
+      `INSERT INTO users
+         (id, full_name, email, password_hash, role, department_id, is_active, must_change_password)
+       VALUES ($1, $2, $3, $4, $5, NULL, TRUE, $6)`,
+      [id.trim(), fullName.trim(), normalizedEmail, passwordHash, role, role !== 'student']
+    );
+    await client.query(
+      `INSERT INTO user_account_audit (target_user_id, action, target_role)
+       VALUES ($1, 'created', $2)`,
+      [id.trim(), role]
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Account provisioning rollback error:', rollbackError);
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
   console.log(`Provisioned ${role} account ${id.trim()}.`);
 };
 
 provisionAccount()
   .catch((error) => {
-    console.error('Account provisioning failed:', error.code === '23505'
-      ? 'That ID or email is already in use.'
-      : error.message);
+    const message = error.constraint === 'users_single_active_superadmin_idx'
+      ? 'An active Super Admin account already exists.'
+      : error.code === '23505'
+        ? 'That ID or email is already in use.'
+        : error.message;
+    console.error('Account provisioning failed:', message);
     process.exitCode = 1;
   })
   .finally(() => db.end());

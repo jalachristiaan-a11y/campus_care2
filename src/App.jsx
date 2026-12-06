@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -11,10 +11,11 @@ import StudentVerification from './StudentVerification.jsx';
 import Dashboard from './Dashboard.jsx';
 import SubmitGrievance from './SubmitGrievance.jsx';
 import GrievanceQueue from './GrievanceQueue.jsx';
+import FirstLoginPasswordChange from './FirstLoginPasswordChange.jsx';
 import { apiRequest } from './apiClient.js';
 import useScrollReveal from './useScrollReveal.js';
 
-const protectedViews = new Set(['dashboard', 'admin', 'submit-grievance', 'verification']);
+const protectedViews = new Set(['dashboard', 'admin', 'submit-grievance', 'verification', 'change-password']);
 
 const mapApiUser = (user) => ({
   universityEmail: user.email,
@@ -27,6 +28,8 @@ const mapApiUser = (user) => ({
   corStatus: user.cor_status || user.corStatus || 'pending',
   corSubmitted: Boolean(user.corSubmitted || user.cor_submitted_at),
   corFileName: user.corFileName || user.cor_file_name || '',
+  isActive: user.isActive !== false,
+  mustChangePassword: Boolean(user.mustChangePassword || user.must_change_password),
 });
 
 const getInitialView = () => {
@@ -43,6 +46,10 @@ const getInitialView = () => {
   }
   if (window.location.hash === '#verification') {
     return 'verification';
+  }
+
+  if (window.location.hash === '#change-password') {
+    return 'change-password';
   }
 
   if (window.location.hash === '#admin') {
@@ -71,15 +78,21 @@ const getInitialView = () => {
 export default function App() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const loginRequestInProgress = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [notification, setNotification] = useState(null);
   const [authSession, setAuthSession] = useState(null);
+  const authSessionRef = useRef(null);
   const [currentView, setCurrentView] = useState(getInitialView);
   const [dashboardUser, setDashboardUser] = useState(null);
   const [dashboardTab, setDashboardTab] = useState('Dashboard');
   const [savedGrievanceState, setSavedGrievanceState] = useState({ grievances: [], error: '' });
+  const updateAuthSession = (session) => {
+    authSessionRef.current = session;
+    setAuthSession(session);
+  };
   useScrollReveal(
     `${currentView}:${isAuthLoading ? 'loading' : 'ready'}`,
     !isAuthLoading && !['dashboard', 'admin'].includes(currentView),
@@ -97,7 +110,7 @@ export default function App() {
       .then((result) => {
         if (!active) return;
         const session = { user: mapApiUser(result.user) };
-        setAuthSession(session);
+        updateAuthSession(session);
         setDashboardUser(session.user);
       })
       .catch((error) => {
@@ -122,9 +135,26 @@ export default function App() {
 
     const syncViewFromHash = () => {
       const requestedView = getInitialView();
-      if (protectedViews.has(requestedView) && !authSession) {
+      const currentSession = authSessionRef.current;
+      if (protectedViews.has(requestedView) && !currentSession) {
         window.location.hash = '#login';
         setCurrentView('login');
+        return;
+      }
+      if (currentSession?.user.mustChangePassword) {
+        if (requestedView !== 'change-password') window.location.hash = '#change-password';
+        setCurrentView('change-password');
+        return;
+      }
+      if (requestedView === 'change-password' && currentSession) {
+        const user = currentSession.user;
+        const destination = user.role !== 'student'
+          ? 'admin'
+          : (!user.emailVerified || user.corStatus !== 'approved')
+            ? 'verification'
+            : 'dashboard';
+        window.location.hash = `#${destination}`;
+        setCurrentView(destination);
         return;
       }
       setCurrentView(requestedView);
@@ -137,7 +167,7 @@ export default function App() {
   }, [authSession, isAuthLoading]);
 
   useEffect(() => {
-    if (!authSession) return undefined;
+    if (!authSession || authSession.user.mustChangePassword) return undefined;
 
     let active = true;
     const refreshComplaints = async () => {
@@ -179,7 +209,7 @@ export default function App() {
         message: error instanceof Error ? error.message : 'Unable to end your session.',
       });
     } finally {
-      setAuthSession(null);
+      updateAuthSession(null);
       setDashboardUser(null);
       setDashboardTab('Dashboard');
       setSavedGrievanceState({ grievances: [], error: '' });
@@ -292,6 +322,20 @@ export default function App() {
 
   const handleLogin = async (event) => {
     event.preventDefault();
+    if (loginRequestInProgress.current) return;
+
+    const formData = new FormData(event.currentTarget);
+    const submittedIdentifier = formData.get('identifier');
+    const submittedPassword = formData.get('password');
+    if (typeof submittedIdentifier !== 'string' || typeof submittedPassword !== 'string') {
+      setNotification({
+        type: 'error',
+        message: 'Enter your account ID or email and password.',
+      });
+      return;
+    }
+
+    loginRequestInProgress.current = true;
     setIsLoading(true);
     setNotification(null);
 
@@ -299,20 +343,20 @@ export default function App() {
       const result = await apiRequest('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier: submittedIdentifier, password: submittedPassword }),
       });
 
       const user = result.user;
       const session = { user: mapApiUser(user) };
-      setAuthSession(session);
+      updateAuthSession(session);
       setDashboardUser(session.user);
-      const mappedUser = mapApiUser(user);
-      const destination = mappedUser.role === 'admin'
-        ? 'admin'
-        : (!mappedUser.emailVerified || mappedUser.corStatus !== 'approved')
-          ? 'verification'
-          : 'dashboard';
-      setDashboardUser(mappedUser);
+      const destination = session.user.mustChangePassword
+        ? 'change-password'
+        : session.user.role !== 'student'
+          ? 'admin'
+          : (!session.user.emailVerified || session.user.corStatus !== 'approved')
+            ? 'verification'
+            : 'dashboard';
       setCurrentView(destination);
       window.location.hash = `#${destination}`;
     } catch (error) {
@@ -321,8 +365,22 @@ export default function App() {
         message: error instanceof Error ? error.message : 'Unable to reach the login service.',
       });
     } finally {
+      loginRequestInProgress.current = false;
       setIsLoading(false);
     }
+  };
+
+  const handleFirstPasswordChange = async ({ currentPassword, newPassword }) => {
+    await apiRequest('/api/auth/password/change', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const updatedUser = { ...authSession.user, mustChangePassword: false };
+    updateAuthSession({ user: updatedUser });
+    setDashboardUser(updatedUser);
+    const destination = updatedUser.role === 'student' ? 'verification' : 'admin';
+    setCurrentView(destination);
+    window.location.hash = `#${destination}`;
   };
 
   if (isAuthLoading) {
@@ -341,6 +399,16 @@ export default function App() {
           onLogout={handleGoToLogin}
         />
       </div>
+    );
+  }
+
+  if (currentView === 'change-password' && authSession) {
+    return (
+      <FirstLoginPasswordChange
+        user={authSession.user}
+        onSubmit={handleFirstPasswordChange}
+        onLogout={handleGoToLogin}
+      />
     );
   }
 
@@ -374,7 +442,7 @@ export default function App() {
               const result = await apiRequest('/api/auth/session');
               const refreshedUser = mapApiUser(result.user);
               setDashboardUser(refreshedUser);
-              setAuthSession({ user: refreshedUser });
+              updateAuthSession({ user: refreshedUser });
               if (refreshedUser.emailVerified && refreshedUser.corStatus === 'approved') {
                 setCurrentView('dashboard');
                 window.location.hash = '#dashboard';
@@ -483,7 +551,7 @@ export default function App() {
             <form onSubmit={handleLogin} className="space-y-4 pt-1">
               <div className="space-y-1">
                 <label htmlFor="campus-identifier" className="text-[10px] font-bold tracking-wider text-gray-500 uppercase">
-                  STUDENT ID OR WMSU EMAIL
+                  ACCOUNT ID OR WMSU EMAIL
                 </label>
                 <div className="relative">
                   <input
@@ -495,7 +563,7 @@ export default function App() {
                     required
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
-                    placeholder="Student ID (e.g. 2025-03461) or admin@wmsu.edu.ph"
+                    placeholder="Student ID, staff ID, or WMSU email"
                     className="w-full cursor-text caret-[#800020] px-3.5 py-2.5 sm:py-3 bg-white text-slate-900 font-semibold text-sm rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition-[border-color,box-shadow,background-color] placeholder:text-gray-400"
                   />
                 </div>
@@ -540,10 +608,14 @@ export default function App() {
               <button
                 type="submit"
                 disabled={isLoading}
+                aria-busy={isLoading}
                 className="w-full py-3 px-4 bg-[#800020] hover:bg-[#66001a] text-white font-semibold rounded-xl text-sm shadow-md hover:shadow-lg active:scale-[0.99] transition-[transform,color,background-color,box-shadow] duration-150 flex items-center justify-center gap-2 disabled:opacity-70 mt-2"
               >
                 {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <>
+                    <span aria-hidden="true" className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span role="status">Signing in…</span>
+                  </>
                 ) : (
                   <span>Log in</span>
                 )}
