@@ -513,3 +513,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+.submit-grievance-page--embedded {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.submit-grievance-page--embedded .submit-grievance-card {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}

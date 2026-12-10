@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Bell,
   ClipboardList,
   FilePlus2,
   HelpCircle,
   LayoutDashboard,
   LogOut,
+  Menu,
   MapPin,
   ShieldCheck,
 } from 'lucide-react';
 import campusCareLogo from './assets/campuscare-logo.png';
 import './Dashboard.css';
 import MyGrievances from './MyGrievances.jsx';
+import SubmitGrievance from './SubmitGrievance.jsx';
+import StudentVerification from './StudentVerification.jsx';
 import LogoutConfirmation from './LogoutConfirmation.jsx';
 import { apiRequest } from './apiClient.js';
 import { compareOpenComplaintsFirst } from './complaintOrdering.js';
@@ -21,7 +25,8 @@ const Dashboard = ({
   user: suppliedUser,
   grievances: savedGrievances = [],
   grievanceError = '',
-  onFileGrievance,
+  onSubmitGrievance,
+  onVerificationStatusChange,
   onUpdateGrievance,
   onWithdrawGrievance,
   onComplaintStatusUpdate,
@@ -30,6 +35,7 @@ const Dashboard = ({
 }) => {
   const user = suppliedUser ?? {};
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState(() => new Set());
@@ -78,6 +84,18 @@ const Dashboard = ({
   const inProgressCount = grievances.filter((grievance) => grievance.status === 'In Progress').length;
   const needsInformationCount = grievances.filter((grievance) => grievance.status === 'Need More Information').length;
   const rejectedCount = grievances.filter((grievance) => grievance.status === 'Rejected').length;
+  const canFileGrievance = user?.emailVerified && user?.corStatus === 'approved';
+  const missingVerificationSteps = [];
+  if (!user?.emailVerified) missingVerificationSteps.push('verify your WMSU email');
+  if (user?.corStatus !== 'approved') {
+    if (user?.corSubmitted && user?.corStatus === 'rejected') {
+      missingVerificationSteps.push('upload a corrected COR');
+    } else if (user?.corSubmitted) {
+      missingVerificationSteps.push('wait for an administrator to approve your COR');
+    } else {
+      missingVerificationSteps.push('submit your COR for administrator approval');
+    }
+  }
   const normalizedStudentId = (studentId || '').replace(/^ty/i, '').replace(/\D/g, '');
   const normalizedEmail = (user?.universityEmail || '').trim().toLowerCase();
   const normalizedName = displayName.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -154,9 +172,14 @@ const Dashboard = ({
     setNotificationsOpen(false);
   };
 
+  const openSubmitCase = () => {
+    setActiveTab('Submit Case');
+  };
+
   useEffect(() => {
     let active = true;
     const refreshMessages = async () => {
+      if (document.hidden) return;
       try {
         const result = await apiRequest('/api/notices');
         if (active) {
@@ -181,20 +204,34 @@ const Dashboard = ({
   return (
     <div className="dashboard-container">
       <div className="student-portal-shell">
-        <aside className="student-sidebar">
-          <a className="student-sidebar-brand" href="#dashboard" aria-label="CampusCare dashboard">
-            <span className="student-sidebar-logo">
-              <img src={campusCareLogo} alt="" aria-hidden="true" />
-            </span>
-            <span>
-              <strong>CampusCare</strong>
-              <small>WMSU · SCGTS</small>
-            </span>
-          </a>
+        <aside className={`student-sidebar${sidebarCollapsed ? ' student-sidebar--collapsed' : ''}`}>
+          <div className="student-sidebar-top">
+            <a className="student-sidebar-brand" href="#dashboard" aria-label="CampusCare dashboard">
+              <span className="student-sidebar-logo">
+                <img src={campusCareLogo} alt="" aria-hidden="true" />
+              </span>
+              <span>
+                <strong>CampusCare</strong>
+                <small>WMSU · SCGTS</small>
+              </span>
+            </a>
+            <button
+              type="button"
+              className="student-sidebar-toggle"
+              aria-label={sidebarCollapsed ? 'Expand student sidebar' : 'Collapse student sidebar'}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="student-sidebar-navigation"
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setSidebarCollapsed((isCollapsed) => !isCollapsed)}
+            >
+              <Menu size={19} aria-hidden="true" />
+            </button>
+          </div>
 
-          <nav className="student-sidebar-nav" aria-label="Student navigation">
+          <nav id="student-sidebar-navigation" className="student-sidebar-nav" aria-label="Student navigation">
             {[
               { label: 'Dashboard', icon: LayoutDashboard },
+              { label: 'Account Verification', icon: ShieldCheck },
               { label: 'My Grievances', icon: ClipboardList },
               { label: 'Submit Case', icon: FilePlus2 },
               { label: 'Help & Support', icon: HelpCircle },
@@ -203,10 +240,15 @@ const Dashboard = ({
                 type="button"
                 key={label}
                 className={`student-sidebar-link${activeTab === label ? ' active' : ''}`}
+                aria-label={label}
+                title={sidebarCollapsed ? label : undefined}
                 aria-current={activeTab === label ? 'page' : undefined}
                 onClick={() => {
+                  if (label === 'Submit Case') {
+                    openSubmitCase();
+                    return;
+                  }
                   setActiveTab(label);
-                  if (label === 'Submit Case') onFileGrievance?.();
                 }}
               >
                 <Icon size={17} aria-hidden="true" />
@@ -218,6 +260,8 @@ const Dashboard = ({
           <button
             type="button"
             className="student-sidebar-logout"
+            aria-label="Log out"
+            title={sidebarCollapsed ? 'Log out' : undefined}
             onClick={() => setLogoutConfirmationOpen(true)}
           >
             <LogOut size={17} aria-hidden="true" />
@@ -322,7 +366,7 @@ const Dashboard = ({
             {grievanceError}
           </div>
         )}
-        {/* Welcome Banner */}
+        {!['Submit Case', 'Account Verification'].includes(activeTab) && (
         <section className="welcome-banner" data-scroll-reveal>
           <div className="welcome-info">
             {user?.college ? (
@@ -347,7 +391,7 @@ const Dashboard = ({
             </p>
           </div>
 
-          <button type="button" className="file-case-btn" onClick={onFileGrievance}>
+          <button type="button" className="file-case-btn" onClick={openSubmitCase}>
             <span className="file-case-icon-badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -360,8 +404,16 @@ const Dashboard = ({
             <ShieldCheck size={116} strokeWidth={1.2} />
           </div>
         </section>
+        )}
 
-        {activeTab === 'Help & Support' ? (
+        {activeTab === 'Account Verification' ? (
+          <StudentVerification
+            embedded
+            user={user}
+            onStatusChange={onVerificationStatusChange}
+            onComplete={() => setActiveTab('Submit Case')}
+          />
+        ) : activeTab === 'Help & Support' ? (
           <section className="student-help-page" aria-labelledby="student-help-title">
             <div className="student-help-intro" data-scroll-reveal>
               <span className="student-help-icon"><HelpCircle size={22} aria-hidden="true" /></span>
@@ -380,7 +432,7 @@ const Dashboard = ({
                   <li>Describe what happened, when it happened, and what outcome or support you are requesting.</li>
                   <li>Attach relevant supporting documents, then submit and keep the case ID for your records.</li>
                 </ol>
-                <button type="button" className="student-help-action" onClick={onFileGrievance}>
+                <button type="button" className="student-help-action" onClick={openSubmitCase}>
                   Submit a case
                 </button>
               </article>
@@ -430,11 +482,42 @@ const Dashboard = ({
         ) : activeTab === 'My Grievances' ? (
           <MyGrievances
             grievances={grievances}
-            onNewGrievance={onFileGrievance}
+            onNewGrievance={openSubmitCase}
             onUpdateGrievance={onUpdateGrievance}
             onWithdrawGrievance={onWithdrawGrievance}
             onComplaintStatusUpdate={onComplaintStatusUpdate}
           />
+        ) : activeTab === 'Submit Case' ? (
+          canFileGrievance ? (
+            <SubmitGrievance
+              embedded
+              onCancel={() => setActiveTab('Dashboard')}
+              onSubmit={onSubmitGrievance}
+              onViewTickets={() => setActiveTab('My Grievances')}
+            />
+          ) : (
+            <section className="student-submit-blocked" aria-labelledby="student-submit-blocked-title">
+              <div className="student-submit-blocked-copy">
+                <span className="student-submit-blocked-icon" aria-hidden="true">
+                  <ShieldCheck size={20} />
+                </span>
+                <div>
+                  <h1 id="student-submit-blocked-title">Verify your account before filing</h1>
+                  <p>
+                    Before filing a grievance, please {missingVerificationSteps.join(' and ')}.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="student-submit-blocked-link"
+                onClick={() => setActiveTab('Account Verification')}
+              >
+                Verify here
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </section>
+          )
         ) : (
           <>
         <div className="dashboard-columns">
@@ -585,7 +668,7 @@ const Dashboard = ({
                   <p>{noticeError || 'Updates about your submitted concerns will appear here.'}</p>
                 </div>
               )}
-              <button type="button" className="notice-submit-button" onClick={onFileGrievance}>
+              <button type="button" className="notice-submit-button" onClick={openSubmitCase}>
                 <FilePlus2 size={16} aria-hidden="true" />
                 <span>Submit a concern</span>
               </button>

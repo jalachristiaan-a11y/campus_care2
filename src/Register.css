@@ -22,6 +22,7 @@
 
 .register-card {
   width: 100%;
+  min-width: 0;
   max-width: 1040px;
   min-height: 520px;
   background-color: #ffffff;
@@ -40,7 +41,7 @@
 
 .register-hero {
   position: relative;
-  background: #1e293b url('./assets/campuscare-auth-background.png') center/cover no-repeat;
+  background: #1e293b url('./assets/campuscare-auth-background.webp') center/cover no-repeat;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -89,6 +90,7 @@
 
 .register-form-container {
   flex: 1;
+  min-width: 0;
   padding: 2.5rem 3rem;
   display: flex;
   flex-direction: column;
@@ -147,4 +149,56 @@
 
 .submit-profile-button:active {
   transform: scale(0.99);
+}
+
+@media (max-width: 849px) {
+  .register-wrapper {
+    align-items: flex-start;
+    padding: 1rem;
+  }
+
+  .register-card {
+    min-height: 0;
+  }
+
+  .register-hero {
+    min-height: clamp(13rem, 42vw, 20rem);
+    padding: clamp(1.5rem, 5vw, 2.5rem);
+  }
+
+  .hero-heading {
+    font-size: clamp(1.8rem, 6vw, 2.4rem);
+  }
+
+  .register-form-container {
+    padding: clamp(1.5rem, 5vw, 2.5rem);
+  }
+}
+
+@media (max-width: 480px) {
+  .register-wrapper {
+    padding: 0.75rem;
+  }
+
+  .register-card {
+    border-radius: 16px;
+  }
+
+  .register-hero {
+    min-height: 13rem;
+    padding: 1.25rem;
+  }
+
+  .hero-heading {
+    margin-bottom: 0.65rem;
+    font-size: 1.8rem;
+  }
+
+  .register-form-container {
+    padding: 1.25rem;
+  }
+
+  .form-heading {
+    font-size: 1.45rem;
+  }
 }

@@ -332,13 +332,20 @@ export default function WebAnalytics({ onViewComplaint }) {
       const day = new Date().toISOString().slice(0, 10);
       const name = `CampusCare_Complaint_Report_${day}.${fmt}`;
       let count = table.total;
+      let truncatedNote = '';
       if (fmt === 'csv') {
         const res = await api('export', toQuery(applied, { format: 'csv', tableSearch: tableSearch.trim() }));
+        if (res.headers.get('X-CampusCare-Export-Truncated') === 'true') {
+          truncatedNote = ` Export limited to the first ${res.headers.get('X-CampusCare-Export-Limit') || '50,000'} matching complaints — narrow the filters for a complete report.`;
+        }
         download(await res.blob(), name);
       } else {
         const res = await api('export', toQuery(applied, { format: 'json', tableSearch: tableSearch.trim() }));
         const data = await res.json();
         count = data.total;
+        if (data.truncated) {
+          truncatedNote = ` Export limited to the first ${data.limit || '50,000'} matching complaints — narrow the filters for a complete report.`;
+        }
         const rows = data.rows.map((r) => ({ ...r, submitted: fmtDate(r.submitted), resolved: fmtDate(r.resolved) }));
         const blob = buildPdf({
           heading: 'CampusCare — Student Complaint and Grievance Tracking System',
@@ -370,7 +377,7 @@ export default function WebAnalytics({ onViewComplaint }) {
       setHistory(next);
       try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* storage full or blocked */ }
       setExportOpen(false);
-      flash('ok', `${name} downloaded (${count} complaints).`);
+      flash('ok', `${name} downloaded (${count} complaints).${truncatedNote}`);
     } catch (e) {
       flash('err', `Export failed: ${e.message}`);
     } finally {

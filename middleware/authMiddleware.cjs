@@ -1,4 +1,5 @@
 const { authenticateSession } = require('./sessionStore.cjs');
+const { ADMIN_ROLES, ROLES } = require('./rolePermissions.cjs');
 
 const authorizeRoles = (...roles) => (req, res, next) => {
   if (!req.user) {
@@ -12,4 +13,12 @@ const authorizeRoles = (...roles) => (req, res, next) => {
   return next();
 };
 
-module.exports = { authenticateSession, authorizeRoles };
+const requireAdmin = authorizeRoles(...ADMIN_ROLES);
+const requireSuperAdmin = authorizeRoles(ROLES.SUPERADMIN);
+
+module.exports = {
+  authenticateSession,
+  authorizeRoles,
+  requireAdmin,
+  requireSuperAdmin,
+};

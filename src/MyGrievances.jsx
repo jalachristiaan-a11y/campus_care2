@@ -266,10 +266,18 @@ export default function MyGrievances({
   const [activityError, setActivityError] = useState('');
   const [submittingInformation, setSubmittingInformation] = useState(false);
   const [informationError, setInformationError] = useState('');
+  // Full attachment data fetched on demand (list payloads carry metadata only).
+  const [detailAttachments, setDetailAttachments] = useState({});
   const trackedGrievanceId = trackedGrievance?.id;
-  const activeTrackedGrievance = trackedGrievanceId
-    ? grievances.find((grievance) => grievance.id === trackedGrievanceId) || trackedGrievance
-    : trackedGrievance;
+  const activeTrackedGrievance = (() => {
+    const base = trackedGrievanceId
+      ? grievances.find((grievance) => grievance.id === trackedGrievanceId) || trackedGrievance
+      : trackedGrievance;
+    const fetchedAttachment = base ? detailAttachments[base.id] : null;
+    return base && fetchedAttachment?.data && !base.attachment?.data
+      ? { ...base, attachment: fetchedAttachment }
+      : base;
+  })();
   const latestEditingGrievance = editingGrievance
     ? grievances.find((grievance) => grievance.id === editingGrievance.id) || editingGrievance
     : null;
@@ -305,6 +313,18 @@ export default function MyGrievances({
       .finally(() => {
         if (active) setActivityLoading(false);
       });
+
+    // Also fetch full attachment data for the tracking view (list has metadata only).
+    apiRequest(`/api/complaints/${encodeURIComponent(trackedGrievanceId)}`)
+      .then((result) => {
+        if (active && result.complaint?.attachment?.data) {
+          setDetailAttachments((previous) => ({
+            ...previous,
+            [trackedGrievanceId]: result.complaint.attachment,
+          }));
+        }
+      })
+      .catch(() => { /* attachment stays metadata-only; tracking still works */ });
 
     return () => {
       active = false;
@@ -362,6 +382,25 @@ export default function MyGrievances({
     compareOpenComplaintsFirst(left, right)
     || Date.parse(right.submittedAt) - Date.parse(left.submittedAt)
   ));
+
+  // Edit form needs the full attachment data (list payloads carry metadata only),
+  // so fetch the complaint detail first when an attachment exists.
+  const handleEditGrievance = async (grievance) => {
+    if (grievance.attachment?.name && !grievance.attachment?.data) {
+      try {
+        const result = await apiRequest(`/api/complaints/${encodeURIComponent(grievance.id)}`);
+        if (result.complaint?.attachment?.data) {
+          setDetailAttachments((previous) => ({
+            ...previous,
+            [grievance.id]: result.complaint.attachment,
+          }));
+          setEditingGrievance({ ...grievance, attachment: result.complaint.attachment });
+          return;
+        }
+      } catch { /* fall through and edit with metadata only */ }
+    }
+    setEditingGrievance(grievance);
+  };
 
   const handleWithdraw = async (grievance) => {
     const confirmed = window.confirm(
@@ -540,7 +579,7 @@ export default function MyGrievances({
                   <button
                     type="button"
                     className="my-grievance-edit-button"
-                    onClick={() => setEditingGrievance(grievance)}
+                    onClick={() => handleEditGrievance(grievance)}
                   >
                     Edit
                   </button>

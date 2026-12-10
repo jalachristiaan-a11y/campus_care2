@@ -2,6 +2,12 @@ const crypto = require('node:crypto');
 const express = require('express');
 const db = require('../config/db.cjs');
 const { authenticateSession, authorizeRoles } = require('../middleware/authMiddleware.cjs');
+const { ADMIN_ROLES } = require('../middleware/rolePermissions.cjs');
+const {
+  formatPaginatedComplaints,
+  parseComplaintPagination,
+} = require('../config/complaintPagination.cjs');
+const { hasValidFileSignature } = require('../config/corValidation.cjs');
 
 const router = express.Router();
 const allowedCategories = new Set([
@@ -30,7 +36,7 @@ const complaintDetailsQuery = `
   WHERE c.id = $1
 `;
 
-const formatComplaint = (row, { includeReviewerId = false } = {}) => {
+const formatComplaint = (row, { includeReviewerId = false, includeAttachmentData = true } = {}) => {
   const submittedAt = row.created_at.toISOString();
   const statusClass = row.status === 'Resolved'
     ? 'closed'
@@ -64,11 +70,19 @@ const formatComplaint = (row, { includeReviewerId = false } = {}) => {
       timeStyle: 'short',
     }).format(new Date(row.updated_at))}`,
     submittedAt,
+    resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
     submittedBy: row.submitted_by,
     submittedByName: row.submitted_by_name,
     studentId: row.student_id,
     studentDepartment: row.student_department || '',
-    attachment: row.attachment,
+    studentSubmissionBlocked: Boolean(row.student_submission_blocked),
+    // List payloads omit the (potentially ~2 MB) base64 data; clients fetch
+    // GET /api/complaints/:publicId for the full attachment on demand.
+    attachment: row.attachment
+      ? (includeAttachmentData
+        ? row.attachment
+        : { name: row.attachment.name || '', type: row.attachment.type || '' })
+      : null,
   };
 };
 
@@ -77,11 +91,13 @@ const formatActivity = (row) => ({
   type: row.event_type,
   message: row.message,
   actor: row.actor_name || (
-    row.actor_role === 'admin'
-      ? 'CampusCare Administrator'
-      : row.actor_role === 'system'
-        ? 'CampusCare System'
-        : 'Student'
+    row.actor_role === 'superadmin'
+      ? 'CampusCare Super Administrator'
+      : row.actor_role === 'admin'
+        ? 'CampusCare Administrator'
+        : row.actor_role === 'system'
+          ? 'CampusCare System'
+          : 'Student'
   ),
   actorRole: row.actor_role,
   createdAt: row.created_at.toISOString(),
@@ -90,54 +106,73 @@ const formatActivity = (row) => ({
 router.use(authenticateSession);
 
 router.get('/', async (req, res) => {
-  if (!['student', 'admin'].includes(req.user.role)) {
+  if (req.user.role !== 'student' && !ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'You do not have permission to view complaints.' });
   }
 
-  try {
-    const result = req.user.role === 'admin'
-      ? await db.query(
-        `SELECT c.public_id, c.category, c.title, c.description, c.location, c.urgency, c.status,
-                c.department, c.assigned_admin_id, reviewer.full_name AS reviewer_name,
-                c.created_at, c.updated_at, c.submitted_by,
-                c.submitted_by_name, c.student_id, c.attachment, d.name AS student_department
-         FROM complaints c
-         LEFT JOIN users u ON u.id = c.user_id
-         LEFT JOIN departments d ON d.id = u.department_id
-         LEFT JOIN users reviewer ON reviewer.id = c.assigned_admin_id
-         ORDER BY c.created_at DESC`
-      )
-      : await db.query(
-        `SELECT c.public_id, c.category, c.title, c.description, c.location, c.urgency, c.status,
-                c.department, c.assigned_admin_id, reviewer.full_name AS reviewer_name,
-                c.created_at, c.updated_at, c.submitted_by,
-                c.submitted_by_name, c.student_id, c.attachment, d.name AS student_department
-         FROM complaints c
-         LEFT JOIN users u ON u.id = c.user_id
-         LEFT JOIN departments d ON d.id = u.department_id
-         LEFT JOIN users reviewer ON reviewer.id = c.assigned_admin_id
-         WHERE c.user_id = $1
-         ORDER BY c.created_at DESC`,
-        [req.user.id]
-      );
+  const pagination = parseComplaintPagination(req.query);
+  if (pagination.error) {
+    return res.status(400).json({ message: pagination.error });
+  }
+  const { limit, offset } = pagination;
+  const isAdmin = ADMIN_ROLES.includes(req.user.role);
 
-    return res.json({
+  try {
+    const [result, countResult] = await Promise.all([
+      isAdmin
+        ? db.query(
+          `SELECT c.public_id, c.category, c.title, c.description, c.location, c.urgency, c.status,
+                  c.department, c.assigned_admin_id, reviewer.full_name AS reviewer_name,
+                  c.created_at, c.updated_at, c.submitted_by,
+                  c.submitted_by_name, c.student_id, c.resolved_at, c.attachment, u.is_submission_blocked AS student_submission_blocked, d.name AS student_department
+           FROM complaints c
+           LEFT JOIN users u ON u.id = c.user_id
+           LEFT JOIN departments d ON d.id = u.department_id
+           LEFT JOIN users reviewer ON reviewer.id = c.assigned_admin_id
+           ORDER BY c.created_at DESC
+           LIMIT $1 OFFSET $2`,
+          [limit, offset],
+        )
+        : db.query(
+          `SELECT c.public_id, c.category, c.title, c.description, c.location, c.urgency, c.status,
+                  c.department, c.assigned_admin_id, reviewer.full_name AS reviewer_name,
+                  c.created_at, c.updated_at, c.submitted_by,
+                  c.submitted_by_name, c.student_id, c.resolved_at, c.attachment, u.is_submission_blocked AS student_submission_blocked, d.name AS student_department
+           FROM complaints c
+           LEFT JOIN users u ON u.id = c.user_id
+           LEFT JOIN departments d ON d.id = u.department_id
+           LEFT JOIN users reviewer ON reviewer.id = c.assigned_admin_id
+           WHERE c.user_id = $1
+           ORDER BY c.created_at DESC
+           LIMIT $2 OFFSET $3`,
+          [req.user.id, limit, offset],
+        ),
+      isAdmin
+        ? db.query('SELECT COUNT(*)::bigint AS total FROM complaints')
+        : db.query('SELECT COUNT(*)::bigint AS total FROM complaints WHERE user_id = $1', [req.user.id]),
+    ]);
+
+    return res.json(formatPaginatedComplaints({
       complaints: result.rows.map((row) => formatComplaint(row, {
-        includeReviewerId: req.user.role === 'admin',
+        includeReviewerId: isAdmin,
+        includeAttachmentData: false,
       })),
-    });
+      total: countResult.rows[0].total,
+      limit,
+      offset,
+    }));
   } catch (error) {
     console.error('Complaint list error:', error);
     return res.status(500).json({ message: 'Unable to load complaints.' });
   }
 });
 
-router.get('/reviewers', authorizeRoles('admin'), async (_req, res) => {
+router.get('/reviewers', authorizeRoles(...ADMIN_ROLES), async (_req, res) => {
   try {
     const result = await db.query(
       `SELECT id, full_name
        FROM users
-       WHERE role = 'admin'
+       WHERE role = 'admin' AND is_active = TRUE
        ORDER BY full_name, id`,
     );
     return res.json({
@@ -146,6 +181,39 @@ router.get('/reviewers', authorizeRoles('admin'), async (_req, res) => {
   } catch (error) {
     console.error('Complaint reviewers load error:', error);
     return res.status(500).json({ message: 'Unable to load complaint reviewers.' });
+  }
+});
+
+// Single-complaint detail including full attachment data. The list endpoint
+// omits attachment data, so clients fetch this when opening/editing a case.
+router.get('/:complaintId', async (req, res) => {
+  const isAdmin = ADMIN_ROLES.includes(req.user.role);
+  if (req.user.role !== 'student' && !isAdmin) {
+    return res.status(403).json({ message: 'You do not have permission to view complaints.' });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT c.public_id, c.category, c.title, c.description, c.location, c.urgency, c.status,
+              c.department, c.assigned_admin_id, reviewer.full_name AS reviewer_name,
+              c.created_at, c.updated_at, c.submitted_by,
+              c.submitted_by_name, c.student_id, c.resolved_at, c.attachment, u.is_submission_blocked AS student_submission_blocked, d.name AS student_department
+       FROM complaints c
+       LEFT JOIN users u ON u.id = c.user_id
+       LEFT JOIN departments d ON d.id = u.department_id
+       LEFT JOIN users reviewer ON reviewer.id = c.assigned_admin_id
+       WHERE c.public_id = $1 AND ($2 OR c.user_id = $3)`,
+      [req.params.complaintId, isAdmin, req.user.id],
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ message: 'Complaint not found.' });
+    }
+    return res.json({
+      complaint: formatComplaint(result.rows[0], { includeReviewerId: isAdmin }),
+    });
+  } catch (error) {
+    console.error('Complaint detail error:', error);
+    return res.status(500).json({ message: 'Unable to load the complaint.' });
   }
 });
 
@@ -185,6 +253,7 @@ router.post('/', authorizeRoles('student'), async (req, res) => {
       || attachment.data.length > 2.8 * 1024 * 1024
       || !attachmentPattern.test(attachment.data)
       || !attachment.data.startsWith(`data:${attachment.type};base64,`)
+      || !hasValidFileSignature(attachment.type, attachment.data)
     )
   ) {
     return res.status(400).json({ message: 'The attachment must be a JPEG, PNG, WebP, or GIF image up to 2 MB.' });
@@ -192,12 +261,17 @@ router.post('/', authorizeRoles('student'), async (req, res) => {
 
   try {
     const eligibility = await db.query(
-      `SELECT email_verified_at, cor_status
+      `SELECT email_verified_at, cor_status, is_submission_blocked
        FROM users
        WHERE id = $1 AND role = 'student'`,
       [req.user.id],
     );
     const student = eligibility.rows[0];
+    if (student?.is_submission_blocked) {
+      return res.status(403).json({
+        message: 'Your submission access is currently blocked by an administrator. Please contact the student affairs office.',
+      });
+    }
     if (!student?.email_verified_at) {
       return res.status(403).json({
         message: 'Verify your WMSU email before filing a complaint.',
@@ -242,7 +316,7 @@ router.post('/', authorizeRoles('student'), async (req, res) => {
          )
          VALUES ($1, $2, $3, $4, $2, $5, $6, $7, $8, $9::jsonb, $10)
          RETURNING id, public_id, category, title, description, location, urgency, status,
-                   department, created_at, updated_at, submitted_by,
+                   department, resolved_at, created_at, updated_at, submitted_by,
                    submitted_by_name, student_id, attachment, assigned_admin_id, user_id
        ), logged AS (
          INSERT INTO complaint_activity (complaint_id, actor_user_id, actor_role, event_type, message)
@@ -272,7 +346,7 @@ router.post('/', authorizeRoles('student'), async (req, res) => {
 });
 
 router.get('/:complaintId/activity', async (req, res) => {
-  if (!['student', 'admin'].includes(req.user.role)) {
+  if (req.user.role !== 'student' && !ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'You do not have permission to view complaint activity.' });
   }
 
@@ -319,7 +393,7 @@ router.post('/:complaintId/responses', async (req, res) => {
            SET status = 'Under Review', updated_at = CURRENT_TIMESTAMP
            WHERE public_id = $1 AND user_id = $2 AND status = 'Need More Information'
            RETURNING id, public_id, category, title, description, location, urgency, status,
-                     department, created_at, updated_at, submitted_by,
+                     department, resolved_at, created_at, updated_at, submitted_by,
                      submitted_by_name, student_id, attachment, assigned_admin_id
          ), logged AS (
            INSERT INTO complaint_activity
@@ -375,7 +449,7 @@ router.post('/:complaintId/responses', async (req, res) => {
     }
   }
 
-  if (req.user.role !== 'admin') {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'You do not have permission to respond to complaints.' });
   }
 
@@ -383,12 +457,12 @@ router.post('/:complaintId/responses', async (req, res) => {
     const result = await db.query(
       `INSERT INTO complaint_activity
          (complaint_id, actor_user_id, actor_role, event_type, message)
-       SELECT id, $2, 'admin', 'response', $3
+       SELECT id, $2, $3, 'response', $4
        FROM complaints
        WHERE public_id = $1
          AND status NOT IN ('Resolved', 'Rejected', 'Withdrawn', 'Closed')
        RETURNING id, event_type, message, actor_role, created_at`,
-      [req.params.complaintId, req.user.id, message],
+      [req.params.complaintId, req.user.id, req.user.role, message],
     );
     if (!result.rows[0]) {
       const complaint = await db.query(
@@ -451,6 +525,7 @@ router.patch('/:complaintId', authorizeRoles('student'), async (req, res) => {
       || attachment.data.length > 2.8 * 1024 * 1024
       || !attachmentPattern.test(attachment.data)
       || !attachment.data.startsWith(`data:${attachment.type};base64,`)
+      || !hasValidFileSignature(attachment.type, attachment.data)
     )
   ) {
     return res.status(400).json({ message: 'The attachment must be a JPEG, PNG, WebP, or GIF image up to 2 MB.' });
@@ -466,7 +541,7 @@ router.patch('/:complaintId', authorizeRoles('student'), async (req, res) => {
          WHERE public_id = $7 AND user_id = $8
            AND status = 'Submitted' AND assigned_admin_id IS NULL
          RETURNING id, public_id, category, title, description, location, urgency, status,
-                   department, created_at, updated_at, submitted_by,
+                   department, resolved_at, created_at, updated_at, submitted_by,
                    submitted_by_name, student_id, attachment, assigned_admin_id
        ), logged AS (
          INSERT INTO complaint_activity (complaint_id, actor_user_id, actor_role, event_type, message)
@@ -518,7 +593,7 @@ router.delete('/:complaintId', authorizeRoles('student'), async (req, res) => {
          WHERE public_id = $1 AND user_id = $2
            AND status = 'Submitted' AND assigned_admin_id IS NULL
          RETURNING id, public_id, category, title, description, location, urgency, status,
-                   department, created_at, updated_at, submitted_by,
+                   department, resolved_at, created_at, updated_at, submitted_by,
                    submitted_by_name, student_id, attachment, assigned_admin_id
        ), logged AS (
          INSERT INTO complaint_activity (complaint_id, actor_user_id, actor_role, event_type, message)
@@ -552,7 +627,7 @@ router.delete('/:complaintId', authorizeRoles('student'), async (req, res) => {
   }
 });
 
-router.patch('/:complaintId/status', authorizeRoles('admin'), async (req, res) => {
+router.patch('/:complaintId/status', authorizeRoles(...ADMIN_ROLES), async (req, res) => {
   const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
   const statusNote = typeof req.body?.statusNote === 'string'
     ? req.body.statusNote.trim()
@@ -578,7 +653,13 @@ router.patch('/:complaintId/status', authorizeRoles('admin'), async (req, res) =
     const result = await db.query(
       `WITH updated AS (
          UPDATE complaints
-         SET status = $1, updated_at = CURRENT_TIMESTAMP
+         SET status = $1, updated_at = CURRENT_TIMESTAMP,
+             resolved_at = CASE
+               WHEN $1 IN ('Resolved', 'Closed') AND status NOT IN ('Resolved', 'Closed')
+                 THEN CURRENT_TIMESTAMP
+               WHEN $1 NOT IN ('Resolved', 'Closed') THEN NULL
+               ELSE resolved_at
+             END
          WHERE public_id = $2
            AND (
              ($1 = 'Under Review' AND status = 'Need More Information')
@@ -589,12 +670,12 @@ router.patch('/:complaintId/status', authorizeRoles('admin'), async (req, res) =
              OR ($1 = 'Closed' AND status = 'Resolved')
            )
          RETURNING id, public_id, category, title, description, location, urgency, status,
-                   department, created_at, updated_at, submitted_by,
+                   department, resolved_at, created_at, updated_at, submitted_by,
                    submitted_by_name, student_id, attachment, assigned_admin_id
        ), logged AS (
          INSERT INTO complaint_activity
            (complaint_id, actor_user_id, actor_role, event_type, message)
-         SELECT id, $3, 'admin', $4, $5 FROM updated
+         SELECT id, $3, $6, $4, $5 FROM updated
        )
        SELECT updated.*, reviewer.full_name AS reviewer_name
        FROM updated
@@ -605,6 +686,7 @@ router.patch('/:complaintId/status', authorizeRoles('admin'), async (req, res) =
         req.user.id,
         status === 'Resolved' ? 'resolution' : 'status',
         statusNote || `Status changed to ${status}.`,
+        req.user.role,
       ],
     );
     if (!result.rows[0]) {
@@ -629,7 +711,7 @@ router.patch('/:complaintId/status', authorizeRoles('admin'), async (req, res) =
   }
 });
 
-router.patch('/:complaintId/department', authorizeRoles('admin'), async (req, res) => {
+router.patch('/:complaintId/department', authorizeRoles(...ADMIN_ROLES), async (req, res) => {
   const department = typeof req.body?.department === 'string'
     ? req.body.department.trim()
     : '';
@@ -644,17 +726,17 @@ router.patch('/:complaintId/department', authorizeRoles('admin'), async (req, re
          SET department = $1, updated_at = CURRENT_TIMESTAMP
          WHERE public_id = $2
          RETURNING id, public_id, category, title, description, location, urgency, status,
-                   department, created_at, updated_at, submitted_by,
+                   department, resolved_at, created_at, updated_at, submitted_by,
                    submitted_by_name, student_id, attachment, assigned_admin_id
        ), logged AS (
          INSERT INTO complaint_activity
            (complaint_id, actor_user_id, actor_role, event_type, message)
-         SELECT id, $3, 'admin', 'assignment', $4 FROM updated
+         SELECT id, $3, $5, 'assignment', $4 FROM updated
        )
        SELECT updated.*, reviewer.full_name AS reviewer_name
        FROM updated
        LEFT JOIN users reviewer ON reviewer.id = updated.assigned_admin_id`,
-      [department, req.params.complaintId, req.user.id, `Assigned to ${department}.`]
+      [department, req.params.complaintId, req.user.id, `Assigned to ${department}.`, req.user.role]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ message: 'Complaint not found.' });
@@ -669,7 +751,7 @@ router.patch('/:complaintId/department', authorizeRoles('admin'), async (req, re
   }
 });
 
-router.patch('/:complaintId/reviewer', authorizeRoles('admin'), async (req, res) => {
+router.patch('/:complaintId/reviewer', authorizeRoles(...ADMIN_ROLES), async (req, res) => {
   const reviewerId = typeof req.body?.reviewerId === 'string'
     ? req.body.reviewerId.trim()
     : '';
@@ -709,7 +791,8 @@ router.patch('/:complaintId/reviewer', authorizeRoles('admin'), async (req, res)
     const reviewerResult = await client.query(
       `SELECT id, full_name
        FROM users
-       WHERE id = $1 AND role = 'admin'`,
+       WHERE id = $1 AND role = 'admin' AND is_active = TRUE
+       FOR UPDATE`,
       [reviewerId],
     );
     const reviewer = reviewerResult.rows[0];
@@ -744,10 +827,11 @@ router.patch('/:complaintId/reviewer', authorizeRoles('admin'), async (req, res)
     await client.query(
       `INSERT INTO complaint_activity
          (complaint_id, actor_user_id, actor_role, event_type, message)
-       VALUES ($1, $2, 'admin', $3, $4)`,
+       VALUES ($1, $2, $3, $4, $5)`,
       [
         complaint.id,
         req.user.id,
+        req.user.role,
         isReassignment ? 'reviewer_reassigned' : 'reviewer_assigned',
         activityMessage,
       ],

@@ -3,6 +3,10 @@ const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const nodemailer = require('nodemailer');
 const db = require('../config/db.cjs');
+const { verifyBcryptPassword } = require('../config/passwordAuth.cjs');
+const createRequestRateLimiter = require('../middleware/requestRateLimit.cjs');
+const { requireSuperAdmin } = require('../middleware/authMiddleware.cjs');
+const { ADMIN_ROLES, ROLES } = require('../middleware/rolePermissions.cjs');
 const {
   authenticateSession,
   clearSessionCookie,
@@ -16,10 +20,28 @@ const STUDENT_ID_PATTERN = /^\d{4}-?\d{4,5}$/;
 const WMSU_EMAIL_PATTERN = /^[^\s@]+@wmsu\.edu\.ph$/i;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_BYTES = 72;
+const ACCOUNT_ID_PATTERN = /^[a-zA-Z0-9-]{1,20}$/;
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const OTP_SEND_LIMIT = 5;
 const OTP_MAX_ATTEMPTS = 5;
+const SUPERADMIN_EMAIL = 'superadmin@wmsu.edu.ph';
 const corAttachmentPattern = /^(data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,)[A-Za-z0-9+/]+={0,2}$/;
+const limitLoginRequests = createRequestRateLimiter({
+  database: db,
+  action: 'login',
+  limit: 10,
+  windowMs: 15 * 60 * 1000,
+  getIdentity: (req) => String(req.body?.identifier || req.body?.email || '')
+    .trim()
+    .toLowerCase()
+    .slice(0, 120),
+});
+const limitRegistrationRequests = createRequestRateLimiter({
+  database: db,
+  action: 'registration',
+  limit: 20,
+  windowMs: 60 * 60 * 1000,
+});
 
 const formatUser = (user) => ({
   id: user.id,
@@ -36,6 +58,8 @@ const formatUser = (user) => ({
   corSubmitted: Boolean(user.cor_submitted_at),
   cor_file_name: user.cor_file_name || null,
   corFileName: user.cor_file_name || null,
+  isActive: user.is_active !== false,
+  mustChangePassword: Boolean(user.must_change_password),
 });
 
 const createMailer = () => {
@@ -52,6 +76,343 @@ const createMailer = () => {
     },
   });
 };
+
+router.get('/accounts', authenticateSession, requireSuperAdmin, async (_req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT id, full_name, email, is_active, created_at
+       FROM users
+       WHERE role = $1
+       ORDER BY full_name, id`,
+      [ROLES.ADMIN],
+    );
+    return res.json({ accounts: result.rows });
+  } catch (error) {
+    console.error('Admin account list error:', error);
+    return res.status(500).json({ message: 'Unable to load admin accounts.' });
+  }
+});
+
+router.get('/accounts/audit', authenticateSession, requireSuperAdmin, async (_req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT audit.id, audit.action, audit.actor_role, audit.target_type,
+              audit.target_id, audit.details, audit.created_at,
+              audit.actor_user_id, actor.full_name AS actor_name,
+              target.full_name AS target_name
+       FROM admin_audit_log audit
+       LEFT JOIN users actor ON actor.id = audit.actor_user_id
+       LEFT JOIN users target ON target.id = audit.target_id
+         AND audit.target_type IN ('admin_account', 'superadmin_account')
+       ORDER BY audit.created_at DESC, audit.id DESC
+       LIMIT 100`,
+    );
+    return res.json({ events: result.rows });
+  } catch (error) {
+    console.error('Account audit list error:', error);
+    return res.status(500).json({ message: 'Unable to load the account audit log.' });
+  }
+});
+
+router.get('/superadmin/overview', authenticateSession, requireSuperAdmin, async (_req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT COUNT(*)::int AS total_complaints,
+              COUNT(*) FILTER (
+                WHERE status NOT IN ('Resolved', 'Rejected', 'Withdrawn', 'Closed')
+              )::int AS open_cases,
+              COUNT(*) FILTER (WHERE status IN ('Resolved', 'Closed'))::int AS resolved_cases,
+              (
+                SELECT COUNT(*)::int
+                FROM users
+                WHERE role = $1 AND is_active = TRUE
+              ) AS active_admins
+       FROM complaints`,
+      [ROLES.ADMIN],
+    );
+    const row = result.rows[0];
+    return res.json({
+      overview: {
+        totalComplaints: row.total_complaints,
+        openCases: row.open_cases,
+        resolvedCases: row.resolved_cases,
+        activeAdmins: row.active_admins,
+      },
+    });
+  } catch (error) {
+    console.error('Superadmin overview load error:', error);
+    return res.status(500).json({ message: 'Unable to load the platform overview.' });
+  }
+});
+
+router.post('/accounts', authenticateSession, requireSuperAdmin, async (req, res) => {
+  const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (
+    !ACCOUNT_ID_PATTERN.test(id)
+    || !fullName
+    || fullName.length > 100
+    || !WMSU_EMAIL_PATTERN.test(email)
+    || email.length > 100
+  ) {
+    return res.status(400).json({
+      message: 'Enter a valid account ID, full name, and WMSU email.',
+    });
+  }
+  if (email === SUPERADMIN_EMAIL) {
+    return res.status(400).json({ message: 'That email address is reserved for the Superadmin account.' });
+  }
+
+  const temporaryPassword = crypto.randomBytes(18).toString('base64url');
+  let passwordHash;
+  let client;
+  let transactionStarted = false;
+  try {
+    passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const result = await client.query(
+      `INSERT INTO users
+         (id, full_name, email, password_hash, role, department_id, is_active, must_change_password)
+       VALUES ($1, $2, $3, $4, $5, NULL, TRUE, TRUE)
+       RETURNING id, full_name, email, role, is_active, created_at`,
+      [id, fullName, email, passwordHash, ROLES.ADMIN],
+    );
+    await client.query(
+      `INSERT INTO admin_audit_log
+         (actor_user_id, actor_role, action, target_type, target_id)
+       VALUES ($1, $2, 'admin_account_created', 'admin_account', $3)`,
+      [req.user.id, req.user.role, id],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.status(201).json({
+      account: result.rows[0],
+      temporaryPassword,
+      message: 'Admin account created. Its password must be changed at first sign-in.',
+    });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Admin account creation rollback error:', rollbackError);
+      }
+    }
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'That account ID or email is already in use.' });
+    }
+    console.error('Admin account creation error:', error);
+    return res.status(500).json({ message: 'Unable to create the admin account.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.patch('/accounts/:accountId/active', authenticateSession, requireSuperAdmin, async (req, res) => {
+  const accountId = typeof req.params.accountId === 'string' ? req.params.accountId.trim() : '';
+  const isActive = req.body?.isActive;
+  if (!ACCOUNT_ID_PATTERN.test(accountId) || typeof isActive !== 'boolean') {
+    return res.status(400).json({ message: 'Provide a valid account ID and active status.' });
+  }
+
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const currentResult = await client.query(
+      `SELECT id, full_name, email, role, is_active, created_at
+       FROM users
+       WHERE id = $1 AND role = $2
+       FOR UPDATE`,
+      [accountId, ROLES.ADMIN],
+    );
+    const currentAccount = currentResult.rows[0];
+    if (!currentAccount) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ message: 'Admin account not found.' });
+    }
+
+    if (currentAccount.is_active === isActive) {
+      await client.query('COMMIT');
+      transactionStarted = false;
+      return res.json({ account: currentAccount });
+    }
+
+    if (!isActive) {
+      const assignedCasesResult = await client.query(
+        `SELECT COUNT(*)::int AS assigned_cases
+         FROM complaints
+         WHERE assigned_admin_id = $1
+           AND status NOT IN ('Resolved', 'Rejected', 'Withdrawn', 'Closed')`,
+        [accountId],
+      );
+      if (assignedCasesResult.rows[0].assigned_cases > 0) {
+        await client.query('ROLLBACK');
+        transactionStarted = false;
+        return res.status(409).json({
+          message: 'Reassign or close this administrator’s active complaints before deactivation.',
+        });
+      }
+    }
+
+    const result = await client.query(
+      `UPDATE users
+       SET is_active = $1
+       WHERE id = $2 AND role = $3
+       RETURNING id, full_name, email, role, is_active, created_at`,
+      [isActive, accountId, ROLES.ADMIN],
+    );
+    if (!isActive) {
+      await client.query('DELETE FROM user_sessions WHERE user_id = $1', [accountId]);
+    }
+    await client.query(
+      `INSERT INTO admin_audit_log
+         (actor_user_id, actor_role, action, target_type, target_id)
+       VALUES ($1, $2, $3, 'admin_account', $4)`,
+      [
+        req.user.id,
+        req.user.role,
+        isActive ? 'admin_account_reactivated' : 'admin_account_deactivated',
+        accountId,
+      ],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.json({ account: result.rows[0] });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Admin account status rollback error:', rollbackError);
+      }
+    }
+    console.error('Admin account status update error:', error);
+    return res.status(500).json({ message: 'Unable to update the admin account.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.post('/accounts/:accountId/reset-password', authenticateSession, requireSuperAdmin, async (req, res) => {
+  const accountId = typeof req.params.accountId === 'string' ? req.params.accountId.trim() : '';
+  if (!ACCOUNT_ID_PATTERN.test(accountId)) {
+    return res.status(400).json({ message: 'Provide a valid admin account ID.' });
+  }
+
+  const temporaryPassword = crypto.randomBytes(18).toString('base64url');
+  let passwordHash;
+  let client;
+  let transactionStarted = false;
+  try {
+    passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const accountResult = await client.query(
+      `SELECT id, full_name
+       FROM users
+       WHERE id = $1 AND role = $2
+       FOR UPDATE`,
+      [accountId, ROLES.ADMIN],
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ message: 'Admin account not found.' });
+    }
+
+    await client.query(
+      `UPDATE users
+       SET password_hash = $1, must_change_password = TRUE
+       WHERE id = $2 AND role = $3`,
+      [passwordHash, accountId, ROLES.ADMIN],
+    );
+    await client.query('DELETE FROM user_sessions WHERE user_id = $1', [accountId]);
+    await client.query(
+      `INSERT INTO admin_audit_log
+         (actor_user_id, actor_role, action, target_type, target_id, details)
+       VALUES ($1, $2, 'admin_account_password_reset', 'admin_account', $3, $4::jsonb)`,
+      [req.user.id, req.user.role, accountId, JSON.stringify({ mustChangePassword: true })],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.json({
+      account,
+      temporaryPassword,
+      message: 'Password reset. The admin must change the temporary password at next sign-in.',
+    });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Admin password reset rollback error:', rollbackError);
+      }
+    }
+    console.error('Admin password reset error:', error);
+    return res.status(500).json({ message: 'Unable to reset the admin password.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.post('/password/change', authenticateSession, async (req, res) => {
+  if (!req.user.must_change_password) {
+    return res.status(409).json({ message: 'A temporary password change is not required for this account.' });
+  }
+
+  const currentPassword = typeof req.body?.currentPassword === 'string'
+    ? req.body.currentPassword
+    : '';
+  const newPassword = typeof req.body?.newPassword === 'string'
+    ? req.body.newPassword
+    : '';
+  if (
+    !currentPassword
+    || newPassword.length < PASSWORD_MIN_LENGTH
+    || Buffer.byteLength(newPassword, 'utf8') > PASSWORD_MAX_BYTES
+  ) {
+    return res.status(400).json({
+      message: 'Enter your temporary password and a new password between 8 and 72 bytes.',
+    });
+  }
+
+  try {
+    const result = await db.query(
+      'SELECT password_hash FROM users WHERE id = $1 AND is_active = TRUE',
+      [req.user.id],
+    );
+    if (!result.rows[0] || !(await bcrypt.compare(currentPassword, result.rows[0].password_hash))) {
+      return res.status(400).json({ message: 'The temporary password is incorrect.' });
+    }
+    if (await bcrypt.compare(newPassword, result.rows[0].password_hash)) {
+      return res.status(400).json({ message: 'Choose a password different from your temporary password.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const updated = await db.query(
+      `UPDATE users
+       SET password_hash = $1, must_change_password = FALSE
+       WHERE id = $2 AND is_active = TRUE AND must_change_password = TRUE`,
+      [passwordHash, req.user.id],
+    );
+    if (updated.rowCount !== 1) {
+      return res.status(409).json({ message: 'Your temporary password was already changed. Sign in again.' });
+    }
+    return res.json({ message: 'Password changed successfully.' });
+  } catch (error) {
+    console.error('First-login password change error:', error);
+    return res.status(500).json({ message: 'Unable to change your password.' });
+  }
+});
 
 router.post('/verification/send', authenticateSession, async (req, res) => {
   if (req.user.role !== 'student') {
@@ -239,7 +600,7 @@ router.get('/cor', authenticateSession, async (req, res) => {
 });
 
 router.get('/students/pending', authenticateSession, async (req, res) => {
-  if (req.user.role !== 'admin') {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'Only administrators can review student verification records.' });
   }
   try {
@@ -259,7 +620,7 @@ router.get('/students/pending', authenticateSession, async (req, res) => {
 });
 
 router.patch('/students/:studentId/cor', authenticateSession, async (req, res) => {
-  if (req.user.role !== 'admin') {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
     return res.status(403).json({ message: 'Only administrators can review COR submissions.' });
   }
   const studentId = typeof req.params.studentId === 'string' ? req.params.studentId : '';
@@ -287,11 +648,57 @@ router.patch('/students/:studentId/cor', authenticateSession, async (req, res) =
   }
 });
 
+// Administrators can block/unblock a student's ability to file new complaints
+// (enforced in POST /api/complaints). Existing complaints are unaffected.
+router.patch('/students/:studentId/submission-blocked', authenticateSession, async (req, res) => {
+  if (!ADMIN_ROLES.includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only administrators can change submission access.' });
+  }
+  const studentId = typeof req.params.studentId === 'string' ? req.params.studentId : '';
+  const isSubmissionBlocked = req.body?.isSubmissionBlocked;
+  if (typeof isSubmissionBlocked !== 'boolean') {
+    return res.status(400).json({ message: 'Provide whether submissions should be blocked.' });
+  }
+  try {
+    const result = await db.query(
+      `UPDATE users
+       SET is_submission_blocked = $1
+       WHERE id = $2 AND role = 'student'
+       RETURNING id, full_name, email, is_submission_blocked`,
+      [isSubmissionBlocked, studentId],
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ message: 'Student account not found.' });
+    }
+    return res.json({ student: result.rows[0] });
+  } catch (error) {
+    console.error('Submission-block toggle error:', error);
+    return res.status(500).json({ message: 'Unable to update submission access.' });
+  }
+});
+
+// Public department list for the registration form (no account data exposed).
+router.get('/departments', async (_req, res) => {
+  try {
+    const result = await db.query(
+      'SELECT id, name FROM departments ORDER BY name',
+    );
+    return res.json({ departments: result.rows });
+  } catch (error) {
+    console.error('Department list error:', error);
+    return res.status(500).json({ message: 'Unable to load departments.' });
+  }
+});
+
 // ==========================================
 // REGISTER ROUTE (POST /api/auth/register)
 // ==========================================
-router.post('/register', async (req, res) => {
+router.post('/register', limitRegistrationRequests, async (req, res) => {
   const { id, first_name, last_name, full_name, email, password } = req.body || {};
+  const rawDepartmentId = req.body?.department_id ?? req.body?.departmentId;
+  const departmentId = (rawDepartmentId === undefined || rawDepartmentId === null || rawDepartmentId === '')
+    ? null
+    : Number(rawDepartmentId);
   const studentId = typeof id === 'string'
     ? id.trim().replace(/^(\d{4})(\d{4,5})$/, '$1-$2')
     : '';
@@ -307,6 +714,7 @@ router.post('/register', async (req, res) => {
     !fullName ||
     fullName.length > 100 ||
     !WMSU_EMAIL_PATTERN.test(normalizedEmail) ||
+    (departmentId !== null && (!Number.isInteger(departmentId) || departmentId < 1)) ||
     typeof password !== 'string' ||
     password.length < PASSWORD_MIN_LENGTH ||
     Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES
@@ -314,6 +722,10 @@ router.post('/register', async (req, res) => {
     return res.status(400).json({
       message: 'Enter a valid student ID, first name, last name, WMSU email, and a password between 8 and 72 bytes.',
     });
+  }
+
+  if (normalizedEmail === SUPERADMIN_EMAIL) {
+    return res.status(409).json({ message: 'That email address is reserved for the Superadmin account.' });
   }
 
   try {
@@ -324,6 +736,16 @@ router.post('/register', async (req, res) => {
 
     if (existingUser.rows.length > 0) {
       return res.status(409).json({ message: 'An account with this student ID or email already exists.' });
+    }
+
+    if (departmentId !== null) {
+      const department = await db.query(
+        'SELECT id FROM departments WHERE id = $1',
+        [departmentId],
+      );
+      if (!department.rows[0]) {
+        return res.status(400).json({ message: 'Choose a valid college/department.' });
+      }
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -338,7 +760,7 @@ router.post('/register', async (req, res) => {
         fullName,
         normalizedEmail,
         hashedPassword,
-        null,
+        departmentId,
         'student'
       ]
     );
@@ -354,6 +776,9 @@ router.post('/register', async (req, res) => {
     if (error.code === '23505') {
       return res.status(409).json({ message: 'An account with this student ID or email already exists.' });
     }
+    if (error.code === '23503') {
+      return res.status(400).json({ message: 'Choose a valid college/department.' });
+    }
 
     console.error('Registration Error:', error);
     return res.status(500).json({ message: 'Server error while registering.' });
@@ -363,48 +788,39 @@ router.post('/register', async (req, res) => {
 // ==========================================
 // LOGIN ROUTE (POST /api/auth/login)
 // ==========================================
-router.post('/login', async (req, res) => {
+router.post('/login', limitLoginRequests, async (req, res) => {
   const { identifier, email, password } = req.body || {};
   const loginIdentifier = typeof identifier === 'string' ? identifier.trim().toLowerCase()
     : typeof email === 'string' ? email.trim().toLowerCase()
       : '';
 
   if (!loginIdentifier || typeof password !== 'string' || !password) {
-    return res.status(400).json({ message: 'Student ID or email and password are required.' });
+    return res.status(400).json({ message: 'Account ID or WMSU email and password are required.' });
   }
 
   try {
     const result = await db.query(
       `SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.department_id,
+              u.is_active, u.must_change_password,
               u.email_verified_at, u.cor_status, u.cor_submitted_at,
               u.cor_document->>'name' AS cor_file_name, d.name AS department
        FROM users u
        LEFT JOIN departments d ON d.id = u.department_id
-       WHERE lower(u.email) = $1
-          OR lower(u.id) = $1
-          OR (
-            $1 ~ '^[0-9-]+$'
-            AND regexp_replace(u.id, '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g')
-          )
+       WHERE u.is_active = TRUE
+         AND (
+           lower(u.email) = $1
+           OR lower(u.id) = $1
+           OR (
+             $1 ~ '^[0-9-]+$'
+             AND regexp_replace(u.id, '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g')
+           )
+         )
        LIMIT 1`,
       [loginIdentifier]
     );
     const user = result.rows[0];
 
-    let passwordMatches = false;
-    if (user) {
-      const storedPassword = user.password_hash;
-      if (storedPassword.startsWith('$2')) {
-        passwordMatches = await bcrypt.compare(password, storedPassword);
-      } else if (storedPassword === password) {
-        passwordMatches = true;
-        const upgradedHash = await bcrypt.hash(password, 12);
-        await db.query(
-          'UPDATE users SET password_hash = $1 WHERE id = $2',
-          [upgradedHash, user.id]
-        );
-      }
-    }
+    const passwordMatches = await verifyBcryptPassword(password, user?.password_hash);
 
     if (!passwordMatches) {
       return res.status(401).json({ message: 'Invalid email or password.' });

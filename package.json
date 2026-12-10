@@ -10,6 +10,7 @@
     "db:init": "node scripts/initDatabase.cjs",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test",
     "preview": "vite preview",
     "start": "node server.cjs"
   },
@@ -34,8 +35,11 @@
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.0"
   },
-  "description": "This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.",
-  "main": "eslint.config.js",
+  "description": "CampusCare is the Western Mindanao State University student grievance portal (React frontend, Express API, PostgreSQL).",
+  "main": "server.cjs",
+  "engines": {
+    "node": ">=22"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jalachristiaan-a11y/campus_care2.git"

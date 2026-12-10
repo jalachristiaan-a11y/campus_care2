@@ -10,7 +10,6 @@ import {
   Search,
   Bell,
   Calendar,
-  ChevronDown,
   Clock,
   CheckCircle2,
   FileText,
@@ -31,6 +30,8 @@ import campusCareLogo from './assets/campuscare-logo.png';
 import { compareOpenComplaintsFirst } from './complaintOrdering.js';
 import { getUrgencyLevel } from './urgencyLevels.js';
 import useScrollReveal from './useScrollReveal.js';
+import './GrievanceQueue.css';
+import WebAnalytics from './WebAnalytics.jsx';
 
 const departmentList = [
   'CPPO Facilities & Plant',
@@ -63,6 +64,7 @@ const mapComplaintToCase = (complaint, slaSettings) => {
     filer: complaint.submittedByName || complaint.submittedBy || 'Student',
     studentId: complaint.studentId || '',
     studentDepartment: complaint.studentDepartment || '',
+    studentSubmissionBlocked: Boolean(complaint.studentSubmissionBlocked),
     description: complaint.description || '',
     location: complaint.location || '',
     attachment: complaint.attachment || null,
@@ -129,12 +131,13 @@ const resolveNoticeRecipient = (recipientValue) => {
 export default function GrievanceQueue({ user = {}, onLogout }) {
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [activeNav, setActiveNav] = useState('Grievance Queue');
   const [activeTab, setActiveTab] = useState('All Cases');
-  const [analyticsRange, setAnalyticsRange] = useState('Last 28 days');
-  const [analyticsGranularity, setAnalyticsGranularity] = useState('Daily');
   const [openMenuId, setOpenMenuId] = useState(null);
   const [selectedCase, setSelectedCase] = useState(null);
+  const [submissionBlockOverrides, setSubmissionBlockOverrides] = useState({});
+  const [submissionBlockPendingId, setSubmissionBlockPendingId] = useState('');
   const [selectedCor, setSelectedCor] = useState(null);
   const [selectedDepartment, setSelectedDepartment] = useState(null);
   const [complaintActivity, setComplaintActivity] = useState({ complaintId: '', activity: [], error: '' });
@@ -256,6 +259,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   useEffect(() => {
     let active = true;
     const loadCases = async () => {
+      if (document.hidden) return;
       try {
         const result = await apiRequest('/api/complaints');
         if (active) {
@@ -263,11 +267,16 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
             mapComplaintToCase(complaint, { slaHours, urgentSlaHours })
           ));
           setCases(mappedCases);
-          setSelectedCase((current) => (
-            current
-              ? mappedCases.find((caseItem) => caseItem.id === current.id) || current
-              : null
-          ));
+          setSelectedCase((current) => {
+            if (!current) return null;
+            const refreshed = mappedCases.find((caseItem) => caseItem.id === current.id);
+            if (!refreshed) return current;
+            // List payloads omit attachment data; keep any fetched data.
+            const attachment = refreshed.attachment?.data || current.attachment?.data
+              ? current.attachment?.data ? current.attachment : refreshed.attachment
+              : refreshed.attachment;
+            return { ...refreshed, attachment };
+          });
           setAnalyticsNow(Date.now());
           setCasesError('');
         }
@@ -309,6 +318,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   useEffect(() => {
     let active = true;
     const loadNotices = async () => {
+      if (document.hidden) return;
       try {
         const result = await apiRequest('/api/notices');
         if (active) setNotices(result.notices);
@@ -357,7 +367,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
         email: caseItem.recipientEmail,
         college: caseItem.studentDepartment || 'Not provided',
         casesCount: 1,
-        status: 'Registered student',
+        submissionBlocked: Boolean(caseItem.studentSubmissionBlocked),
       });
     });
     return [...filers.values()];
@@ -436,12 +446,64 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     setNotificationsOpen(false);
   };
 
+  const handleToggleSubmissionBlock = async (student) => {
+    const currentlyBlocked = submissionBlockOverrides[student.id] ?? student.submissionBlocked;
+    setSubmissionBlockPendingId(student.id);
+    try {
+      const result = await apiRequest(
+        `/api/auth/students/${encodeURIComponent(student.id)}/submission-blocked`,
+        { method: 'PATCH', body: JSON.stringify({ isSubmissionBlocked: !currentlyBlocked }) },
+      );
+      setSubmissionBlockOverrides((previous) => ({
+        ...previous,
+        [student.id]: result.student.is_submission_blocked,
+      }));
+      showNotification(result.student.is_submission_blocked
+        ? `New submissions blocked for ${student.name}.`
+        : `New submissions allowed for ${student.name}.`);
+    } catch (error) {
+      showNotification(`Unable to update submission access: ${error.message}`, 'error');
+    } finally {
+      setSubmissionBlockPendingId('');
+    }
+  };
+
   const openCaseDetails = (caseItem) => {
     setSelectedCase(caseItem);
     setReviewerError('');
     setResponseMessage('');
     setResolutionNote('');
     setActivityError('');
+    // List payloads omit attachment data; fetch the full complaint on demand.
+    if (caseItem.attachment?.name && !caseItem.attachment?.data) {
+      apiRequest(`/api/complaints/${encodeURIComponent(caseItem.grievanceId)}`)
+        .then((result) => {
+          const attachment = result.complaint?.attachment;
+          if (!attachment?.data) return;
+          setSelectedCase((current) => (
+            current?.id === caseItem.id ? { ...current, attachment } : current
+          ));
+          setCases((previous) => previous.map((item) => (
+            item.id === caseItem.id ? { ...item, attachment } : item
+          )));
+        })
+        .catch(() => { /* leave metadata-only attachment; admin can retry by reopening */ });
+    }
+  };
+
+  const handleViewAnalyticsComplaint = (ticket) => {
+    const caseItem = cases.find((item) => (
+      item.grievanceId === ticket
+      || item.id === ticket
+      || item.id.slice(1) === ticket
+    ));
+    if (!caseItem) {
+      showNotification('This complaint is not available in the admin queue.', 'error');
+      return;
+    }
+
+    setActiveNav('Grievance Queue');
+    openCaseDetails(caseItem);
   };
 
   const navItems = [
@@ -787,27 +849,6 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     { label: 'Closed', count: cases.filter((c) => c.status === 'Closed').length }
   ];
 
-  const analyticsDays = Number(analyticsRange.match(/\d+/)?.[0] || 28);
-  const analyticsStart = useMemo(
-    () => new Date(analyticsNow - analyticsDays * 86400000),
-    [analyticsDays, analyticsNow],
-  );
-  const analyticsCases = useMemo(() => cases.filter((caseItem) => (
-    Date.parse(caseItem.submittedAt) >= analyticsStart.getTime()
-  )), [cases, analyticsStart]);
-  const resolvedAnalyticsCount = analyticsCases.filter((caseItem) => ['Resolved', 'Closed'].includes(caseItem.status)).length;
-  const pendingAnalyticsCount = analyticsCases.filter((caseItem) => (
-    !['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(caseItem.status)
-  )).length;
-  const categoryStats = useMemo(() => {
-    const stats = new Map();
-    analyticsCases.forEach((caseItem) => {
-      stats.set(caseItem.category, (stats.get(caseItem.category) || 0) + 1);
-    });
-    return [...stats.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((left, right) => right.count - left.count);
-  }, [analyticsCases]);
   const departmentStats = useMemo(() => {
     const stats = new Map();
     cases.forEach((caseItem) => {
@@ -818,39 +859,6 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
     });
     return [...stats.values()].sort((left, right) => left.name.localeCompare(right.name));
   }, [cases]);
-  const analyticsDepartmentStats = useMemo(() => {
-    const stats = new Map();
-    analyticsCases.forEach((caseItem) => {
-      const current = stats.get(caseItem.assignedDesk) || { name: caseItem.assignedDesk, count: 0 };
-      current.count += 1;
-      stats.set(caseItem.assignedDesk, current);
-    });
-    return [...stats.values()].sort((left, right) => right.count - left.count);
-  }, [analyticsCases]);
-  const trendIntervalDays = analyticsGranularity === 'Daily' ? 1 : analyticsGranularity === 'Weekly' ? 7 : 30;
-  const trendBucketCount = Math.max(1, Math.ceil(analyticsDays / trendIntervalDays));
-  const analyticsTrend = Array(trendBucketCount).fill(0);
-  analyticsCases.forEach((caseItem) => {
-    const daysAgo = (analyticsNow - Date.parse(caseItem.submittedAt)) / 86400000;
-    const bucket = Math.min(trendBucketCount - 1, Math.floor((analyticsDays - daysAgo) / trendIntervalDays));
-    if (bucket >= 0) analyticsTrend[bucket] += 1;
-  });
-  const trendMaximum = Math.max(1, ...analyticsTrend);
-  const trendPoints = analyticsTrend.map((value, index) => {
-    const x = 46 + (index / Math.max(1, analyticsTrend.length - 1)) * 534;
-    const y = 178 - (value / trendMaximum) * 150;
-    return { x, y };
-  });
-  const trendLine = trendPoints.map(({ x, y }) => `${x},${y}`).join(' ');
-  const trendArea = `46,178 ${trendLine} 580,178`;
-  const trendLabelIndexes = [0, Math.floor((trendBucketCount - 1) / 2), trendBucketCount - 1]
-    .filter((index, position, indexes) => indexes.indexOf(index) === position);
-  const trendLabels = trendLabelIndexes.map((index) => {
-      const date = new Date(analyticsStart.getTime() + index * trendIntervalDays * 86400000);
-      return analyticsGranularity === 'Monthly'
-        ? date.toLocaleDateString(undefined, { month: 'short' })
-        : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    });
   const startOfToday = new Date(analyticsNow);
   startOfToday.setHours(0, 0, 0, 0);
   const incomingTodayCount = cases.filter((caseItem) => (
@@ -885,22 +893,35 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   ];
 
   return (
-    <div className="flex h-screen bg-slate-100 text-slate-700 font-sans p-2 sm:p-4">
+    <div className="admin-dashboard app-viewport-shell flex bg-slate-100 text-slate-700 font-sans p-2 sm:p-4">
       {/* Container Card */}
       <div className="flex flex-1 bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
         
         {/* Sidebar */}
-        <aside className={`admin-sidebar w-64 m-4 mr-0 rounded-2xl bg-gradient-to-b from-[#a00028] via-[#800020] to-[#66001a] p-5 flex flex-col justify-between hidden md:flex shrink-0 text-white${adminMenuOpen ? ' mobile-open' : ''}`}>
+        <aside className={`admin-sidebar w-64 m-4 mr-0 rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between hidden md:flex shrink-0 text-slate-900${sidebarCollapsed ? ' admin-sidebar--collapsed' : ''}${adminMenuOpen ? ' mobile-open' : ''}`}>
           <div>
             {/* Logo */}
-            <div className="flex items-center gap-3 mb-7">
-              <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/50 bg-white shadow-xs">
-                <img src={campusCareLogo} alt="" aria-hidden="true" className="h-full w-full object-contain" />
+            <div className="admin-sidebar__brand">
+              <div className="admin-sidebar__brand-lockup">
+                <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+                  <img src={campusCareLogo} alt="" aria-hidden="true" className="h-full w-full object-contain" />
+                </div>
+                <div className="admin-sidebar__wordmark">
+                  <h1 className="font-bold text-slate-900 text-sm tracking-tight leading-tight">CampusCare</h1>
+                  <p className="text-[10px] font-bold text-slate-500 tracking-wider uppercase">ADMIN PORTAL</p>
+                </div>
               </div>
-              <div>
-                <h1 className="font-bold text-white text-sm tracking-tight leading-tight">CampusCare</h1>
-                <p className="text-[10px] font-bold text-white/70 tracking-wider uppercase">ADMIN PORTAL</p>
-              </div>
+              <button
+                type="button"
+                className="admin-sidebar-toggle"
+                aria-label={sidebarCollapsed ? 'Expand admin sidebar' : 'Collapse admin sidebar'}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls="admin-sidebar-navigation"
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setSidebarCollapsed((isCollapsed) => !isCollapsed)}
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
 
             {/* Navigation Menu */}
@@ -918,27 +939,27 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow] cursor-pointer ${
                       isActive
-                        ? 'bg-white/20 text-white shadow-xs'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        ? 'bg-slate-100 text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-white/65'}`} />
-                    <span>{item.label}</span>
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-900' : 'text-slate-500'}`} />
+                    <span className="admin-sidebar__nav-label">{item.label}</span>
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          <div className="border-t border-white/20 pt-4">
+          <div className="border-t border-slate-200 pt-4">
             <button
               type="button"
               onClick={() => setLogoutConfirmationOpen(true)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               title="Log out of Admin Portal"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Log out</span>
+              <span className="admin-sidebar__nav-label">Log out</span>
             </button>
           </div>
         </aside>
@@ -1509,196 +1530,7 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
             {/* 4. WEB ANALYTICS */}
             {activeNav === 'Web Analytics' && (
-              <div className="admin-analytics space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-800 leading-tight">Complaint Analytics</h2>
-                    <p className="text-xs text-slate-500 mt-1">Counts and trends calculated from saved complaint records.</p>
-                  </div>
-                  <label className="relative">
-                    <span className="sr-only">Analytics date range</span>
-                    <Calendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                    <select
-                      value={analyticsRange}
-                      onChange={(event) => setAnalyticsRange(event.target.value)}
-                      className="appearance-none rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#800020]/20"
-                    >
-                      <option>Last 7 days</option>
-                      <option>Last 28 days</option>
-                      <option>Last 90 days</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  </label>
-                </div>
-
-                <p className="text-[10px] text-slate-400">
-                  {analyticsRange} · Website visits and traffic sources are not collected by this installation.
-                </p>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {[
-                    { label: 'Complaints', value: analyticsCases.length, color: 'rose', Icon: FileText },
-                    { label: 'Resolved', value: resolvedAnalyticsCount, color: 'emerald', Icon: CheckCircle2 },
-                    { label: 'Open', value: pendingAnalyticsCount, color: 'amber', Icon: Clock },
-                    {
-                      label: 'Student Filers',
-                      value: new Set(analyticsCases.map((caseItem) => caseItem.recipientEmail || caseItem.studentId).filter(Boolean)).size,
-                      color: 'blue',
-                      Icon: Users,
-                    }
-                  ].map(({ label, value, color, Icon }, index) => {
-                    const colors = {
-                      blue: 'bg-sky-50 border-sky-100 text-sky-600',
-                      rose: 'bg-rose-50 border-rose-100 text-rose-700',
-                      emerald: 'bg-emerald-50 border-emerald-100 text-emerald-600',
-                      amber: 'bg-amber-50 border-amber-100 text-amber-600'
-                    };
-                    return (
-                      <article
-                        key={`${label}-${analyticsRange}-${value}`}
-                        className={`admin-analytics__metric min-w-0 rounded-xl border p-3.5 sm:p-4 ${colors[color]}`}
-                        style={{ '--analytics-stagger': `${index * 65}ms` }}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <span className="truncate text-[11px] font-medium text-slate-600">{label}</span>
-                        </div>
-                        <p className="mt-2 text-2xl font-bold leading-none text-slate-800">{value}</p>
-                        <p className="mt-2 text-[11px] font-medium text-slate-500">In selected period</p>
-                      </article>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-5" aria-labelledby="user-activity-title">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <h3 id="user-activity-title" className="text-sm font-bold text-slate-800">Complaint Submissions</h3>
-                      <div className="flex rounded-lg bg-slate-50 p-0.5" aria-label="Chart interval">
-                        {['Daily', 'Weekly', 'Monthly'].map((interval) => (
-                          <button
-                            key={interval}
-                            type="button"
-                            onClick={() => setAnalyticsGranularity(interval)}
-                            aria-pressed={analyticsGranularity === interval}
-                            className={`rounded-md px-2 py-1 text-[10px] font-medium transition-colors ${
-                              analyticsGranularity === interval
-                                ? 'bg-[#b5264a] text-white shadow-sm'
-                                : 'text-slate-500 hover:text-slate-800'
-                            }`}
-                          >
-                            {interval}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <svg
-                      key={`${analyticsRange}-${analyticsGranularity}`}
-                      viewBox="0 0 600 220"
-                      className="h-48 w-full"
-                      role="img"
-                      aria-label={`${analyticsGranularity} complaint submission trend`}
-                    >
-                      {[0, 1, 2, 3, 4].map((step) => {
-                        const tick = Math.round((trendMaximum * step) / 4);
-                        const y = 178 - (step / 4) * 150;
-                        return (
-                          <g key={step}>
-                            <line x1="42" x2="588" y1={y} y2={y} stroke="#edf1f4" strokeWidth="1" />
-                            <text x="32" y={y + 3} textAnchor="end" fill="#64748b" fontSize="10">{tick}</text>
-                          </g>
-                        );
-                      })}
-                      <polygon className="admin-analytics__trend-area" points={trendArea} fill="#b5264a" opacity="0.08" />
-                      <polyline
-                        className="admin-analytics__trend-line"
-                        points={trendLine}
-                        pathLength="1"
-                        fill="none"
-                        stroke="#b5264a"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      {trendPoints.map(({ x, y }, index) => (
-                        <circle
-                          key={`${x}-${index}`}
-                          className="admin-analytics__trend-point"
-                          style={{ '--analytics-stagger': `${Math.min(index * 12, 240)}ms` }}
-                          cx={x}
-                          cy={y}
-                          r="3.5"
-                          fill="white"
-                          stroke="#b5264a"
-                          strokeWidth="2"
-                        />
-                      ))}
-                      {trendLabels.map((label, index) => {
-                        const bucketIndex = trendLabelIndexes[index];
-                        const x = 46 + (bucketIndex / Math.max(1, analyticsTrend.length - 1)) * 534;
-                        return <text key={label} x={x} y="205" textAnchor="middle" fill="#64748b" fontSize="10">{label}</text>;
-                      })}
-                    </svg>
-                  </section>
-
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-3" aria-labelledby="category-analytics-title">
-                    <h3 id="category-analytics-title" className="mb-4 text-sm font-bold text-slate-800">By Category</h3>
-                    <div className="space-y-3.5" key={analyticsRange}>
-                      {categoryStats.map((item, index) => {
-                        const percent = analyticsCases.length
-                          ? Math.round((item.count / analyticsCases.length) * 100)
-                          : 0;
-                        return (
-                        <div
-                          key={item.name}
-                          className="admin-analytics__category"
-                          style={{ '--analytics-stagger': `${Math.min(index * 55, 330)}ms` }}
-                        >
-                          <div className="mb-1 flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-slate-700">{item.name}</span>
-                            <span className="text-slate-500">{item.count} ({percent}%)</span>
-                          </div>
-                          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="admin-analytics__category-bar h-full rounded-full bg-[#b5264a]"
-                              style={{ width: `${percent}%`, '--analytics-stagger': `${Math.min(index * 55, 330)}ms` }}
-                            />
-                          </div>
-                        </div>
-                        );
-                      })}
-                      {categoryStats.length === 0 && <p className="text-xs text-slate-500">No complaints in this period.</p>}
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-4" aria-labelledby="desk-analytics-title">
-                    <h3 id="desk-analytics-title" className="mb-2 text-sm font-bold text-slate-800">By Assigned Desk</h3>
-                    <div className="divide-y divide-slate-100" key={analyticsRange}>
-                      {analyticsDepartmentStats.map((department, index) => (
-                        <div
-                          key={department.name}
-                          className="admin-analytics__department flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-1"
-                          style={{ '--analytics-stagger': `${Math.min(index * 45, 270)}ms` }}
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                            <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[11px] font-semibold text-slate-700">{department.name}</p>
-                          </div>
-                          <span className="shrink-0 text-[10px] text-slate-500">{department.count}</span>
-                        </div>
-                      ))}
-                      {analyticsDepartmentStats.length === 0 && (
-                        <p className="py-2 text-xs text-slate-500">No assigned cases in this period.</p>
-                      )}
-                    </div>
-                  </section>
-                </div>
-
-              </div>
+              <WebAnalytics onViewComplaint={handleViewAnalyticsComplaint} />
             )}
 
             {/* 5. STUDENT FILERS */}
@@ -1733,8 +1565,8 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                             <span className="font-bold text-slate-700">{student.casesCount} filed</span>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                              {student.status}
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${(submissionBlockOverrides[student.id] ?? student.submissionBlocked) ? 'text-rose-700 bg-rose-50 border-rose-200' : 'text-emerald-700 bg-emerald-50 border-emerald-200'}`}>
+                              {(submissionBlockOverrides[student.id] ?? student.submissionBlocked) ? 'Submissions blocked' : 'Registered student'}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
@@ -1752,6 +1584,16 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                               className="px-2.5 py-1 text-xs font-semibold text-[#800020] hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                             >
                               Send Notice
+                            </button>
+                            <button
+                              type="button"
+                              disabled={submissionBlockPendingId === student.id}
+                              onClick={() => handleToggleSubmissionBlock(student)}
+                              className="ml-2 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {submissionBlockPendingId === student.id
+                                ? 'Updating…'
+                                : (submissionBlockOverrides[student.id] ?? student.submissionBlocked) ? 'Unblock submissions' : 'Block submissions'}
                             </button>
                           </td>
                         </tr>

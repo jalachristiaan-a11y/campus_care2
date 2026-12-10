@@ -1,18 +1,32 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Heart, HelpCircle, Lock, Mail, MapPin, Menu, MessageSquare, Phone, Send, ShieldAlert, Sparkles, ArrowUpRight, UserCheck, Users, X } from 'lucide-react';
-import campusBuildingBackground from './assets/campus-building-background.png';
+import { CheckCircle2, ChevronDown, Clock, Heart, HelpCircle, Lock, Mail, MapPin, MessageSquare, Phone, Send, ShieldAlert, Sparkles, ArrowUpRight, UserCheck, Users } from 'lucide-react';
+import CircularGallery from './CircularGallery.jsx';
+import LiquidChrome from './LiquidChrome.jsx';
+import PillNav from './PillNav.jsx';
+// The login and landing hero backgrounds were byte-identical PNGs; both now
+// share the single WebP copy (photos converted from PNG at quality 80).
+import campusBuildingBackground from './assets/campuscare-auth-background.webp';
 import campusCareLogo from './assets/campuscare-logo.png';
-import campusLawn from './assets/wmsu-campus-lawn.png';
-import engineeringBuilding from './assets/wmsu-engineering-building.png';
-import heritageBuilding from './assets/wmsu-heritage-building.png';
-import mainCampusBuilding from './assets/wmsu-main-campus-building.png';
-import registrarBuilding from './assets/wmsu-registrar-building.png';
-import studentCommunity from './assets/wmsu-student-community-palaro-2025.png';
+import campusLawn from './assets/wmsu-campus-lawn.webp';
+import engineeringBuilding from './assets/wmsu-engineering-building.webp';
+import heritageBuilding from './assets/wmsu-heritage-building.webp';
+import mainCampusBuilding from './assets/wmsu-main-campus-building.webp';
+import registrarBuilding from './assets/wmsu-registrar-building.webp';
+import studentCommunity from './assets/wmsu-student-community-palaro-2025.webp';
 
-export default function CampusCareLanding({ onLogin }) {
+const campusPhotos = [
+  { image: mainCampusBuilding, alt: 'A main campus building at Western Mindanao State University', text: 'A campus built around possibility' },
+  { image: studentCommunity, alt: 'WMSU Gender Association students gathered at Palaro 2025', text: 'Student voices shape a stronger community' },
+  { image: engineeringBuilding, alt: 'The WMSU College of Engineering building', text: 'College of Engineering' },
+  { image: registrarBuilding, alt: 'The University Registrar Building at WMSU', text: 'University Registrar' },
+  { image: heritageBuilding, alt: 'A heritage-style academic building surrounded by trees on campus', text: 'A familiar campus landmark' },
+  { image: campusLawn, alt: 'The WMSU campus lawn and academic building', text: 'Space to grow, learn, and belong' },
+];
+
+export default function CampusCareLanding({ isAuthenticated = false, onLogin }) {
   const [contactStatus, setContactStatus] = useState('');
   const [isScrolled, setIsScrolled] = useState(() => window.scrollY > 24);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isVideoInView, setIsVideoInView] = useState(false);
 
   useEffect(() => {
     const updateScrollState = () => setIsScrolled(window.scrollY > 24);
@@ -20,8 +34,18 @@ export default function CampusCareLanding({ onLogin }) {
     return () => window.removeEventListener('scroll', updateScrollState);
   }, []);
 
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const videoFrame = document.getElementById('campus-video-frame');
+    if (!videoFrame) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsVideoInView(entry.isIntersecting && entry.intersectionRatio >= 0.4);
+    }, { threshold: 0.4 });
+    observer.observe(videoFrame);
+    return () => observer.disconnect();
+  }, []);
+
   const scrollToSection = (id) => {
-    setMobileMenuOpen(false);
     const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
     const section = document.getElementById(id);
     if (!section) return;
@@ -103,15 +127,6 @@ export default function CampusCareLanding({ onLogin }) {
     },
   ];
   const tags = ['#CrimsonCares', '#NormaliteVoice', '#SafeSpacesWMSU', '#MentalWellness', '#StudentSolidarity'];
-  const campusPhotos = [
-    { src: mainCampusBuilding, alt: 'A main campus building at Western Mindanao State University', caption: 'A campus built around possibility', layout: 'campus-photo--feature' },
-    { src: studentCommunity, alt: 'WMSU Gender Association students gathered at Palaro 2025', caption: 'Student voices shape a stronger community', layout: 'campus-photo--community' },
-    { src: engineeringBuilding, alt: 'The WMSU College of Engineering building', caption: 'College of Engineering', layout: 'campus-photo--detail' },
-    { src: registrarBuilding, alt: 'The University Registrar Building at WMSU', caption: 'University Registrar', layout: 'campus-photo--detail' },
-    { src: heritageBuilding, alt: 'A heritage-style academic building surrounded by trees on campus', caption: 'A familiar campus landmark', layout: 'campus-photo--wide' },
-    { src: campusLawn, alt: 'The WMSU campus lawn and academic building', caption: 'Space to grow, learn, and belong', layout: 'campus-photo--wide' },
-  ];
-
   return (
     <div className="relative min-h-screen overflow-clip bg-[#f7f8fa] font-sans text-slate-800 selection:bg-rose-100 selection:text-rose-600">
       <div
@@ -124,55 +139,88 @@ export default function CampusCareLanding({ onLogin }) {
         aria-hidden="true"
       />
 
+      <div className="landing-top-chrome" aria-hidden="true">
+        <LiquidChrome
+          color="#ffffff"
+          speed={0.2}
+          amplitude={0.3}
+          detail={4}
+          thickness={1}
+          interactive
+          frequencyX={3}
+          frequencyY={3}
+          depth={1}
+          roughness={0.3}
+          exposure={1}
+          rippleStrength={1}
+          rippleSize={1}
+          tilt={1}
+          intro
+          lightMode
+        />
+      </div>
+
       <div className="relative z-10 mx-auto max-w-6xl px-4 py-4 sm:px-6 lg:px-8">
         <header className={`landing-header sticky top-4 z-40 flex items-center justify-between rounded-full border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-sm backdrop-blur-md sm:px-6${isScrolled ? ' is-scrolled' : ''}`}>
-          <a href="#top" className="flex items-center gap-3" aria-label="CampusCare home">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600">
-              <img src={campusCareLogo} alt="" aria-hidden="true" className="h-full w-full object-contain" />
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="text-base font-bold tracking-tight text-slate-900">CampusCare</span>
-              <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">SCGTS</span>
-            </span>
-          </a>
-
-          <nav id="landing-nav-menu" className={`landing-nav-links${mobileMenuOpen ? ' is-open' : ''}`} aria-label="Main navigation">
-            <button type="button" onClick={() => scrollToSection('about')} className="landing-nav-link">About Us</button>
-            <button type="button" onClick={() => scrollToSection('community')} className="landing-nav-link">Community</button>
-            <button type="button" onClick={() => scrollToSection('contact')} className="landing-nav-link">Contact</button>
-          </nav>
-
-          <button
-            type="button"
-            className="landing-menu-toggle"
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="landing-nav-menu"
-            onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
-          >
-            {mobileMenuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
-          </button>
-
-          <button type="button" onClick={() => { setMobileMenuOpen(false); onLogin(); }} className="rounded-full bg-[#800020] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#660019]">
-            Log In
+          <PillNav
+            logo={(
+              <span className="campuscare-pill-brand">
+                <img src={campusCareLogo} alt="" draggable={false} />
+                <span className="campuscare-pill-brand__name">CampusCare</span>
+                <span className="campuscare-pill-brand__badge">SCGTS</span>
+              </span>
+            )}
+            logoAlt="CampusCare home"
+            logoHref="#top"
+            items={[
+              { label: 'About Us', href: '#about' },
+              { label: 'Community', href: '#community' },
+              { label: 'FAQ', href: '#faq' },
+              { label: 'Contact', href: '#contact' },
+            ]}
+            defaultActiveIndex={-1}
+            onItemClick={(item, _index, event) => {
+              event.preventDefault();
+              scrollToSection(item.href.slice(1));
+            }}
+            theme="light"
+            layout="split"
+            size="md"
+            surface="none"
+            itemStyle="pill"
+            hoverEffect="fill"
+            indicator="dot"
+            highlightColor="#800020"
+            highlightTextColor="#ffffff"
+            bounce={0.3}
+            stretch={0.5}
+            collapse="auto"
+            intro
+            ariaLabel="CampusCare navigation"
+            className="campuscare-pill-nav"
+          />
+          <button type="button" onClick={onLogin} className="rounded-full bg-[#800020] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#660019]">
+            {isAuthenticated ? 'Open Portal' : 'Log In'}
           </button>
         </header>
 
         <main id="top">
-          <section className="mx-auto max-w-3xl pb-16 pt-20 text-center" data-scroll-reveal>
-            <h1 className="mb-6 text-4xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">
-              Your voice, our commitment.
-            </h1>
-            <p className="mx-auto mb-8 max-w-2xl text-base leading-relaxed text-slate-600">
-              A simple and secure platform for students to submit and track their complaints and concerns. Every voice matters, and every concern deserves action.
-            </p>
-            <div className="mb-10 flex flex-wrap items-center justify-center gap-4">
-              <button type="button" onClick={onLogin} className="flex items-center gap-2 rounded-full bg-[#800020] px-6 py-3 text-sm font-medium text-white shadow-md transition-[transform,background-color,box-shadow] hover:bg-[#660019] hover:shadow-lg">
-                Submit a Concern <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => scrollToSection('about')} className="rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
-                About Us
-              </button>
+          <section className="landing-hero" data-scroll-reveal>
+            <div className="landing-hero__content">
+              <h1 className="mb-6 text-4xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">
+                Your voice, our commitment.
+              </h1>
+              <p className="mx-auto mb-8 max-w-2xl text-base leading-relaxed text-slate-600">
+                A simple and secure platform for students to submit and track their complaints and concerns. Every voice matters, and every concern deserves action.
+              </p>
+              <div className="mb-10 flex flex-wrap items-center justify-center gap-4">
+                <button type="button" onClick={onLogin} className="flex items-center gap-2 rounded-full bg-[#800020] px-6 py-3 text-sm font-medium text-white shadow-md transition-[transform,background-color,box-shadow] hover:bg-[#660019] hover:shadow-lg">
+                  Submit a Concern <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={() => scrollToSection('about')} className="rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
+                  About Us
+                </button>
+              </div>
             </div>
           </section>
 
@@ -191,18 +239,28 @@ export default function CampusCareLanding({ onLogin }) {
               <h2 id="campus-photo-title">A campus worth speaking up for.</h2>
               <p>From the places we learn to the people who make WMSU feel like home, every Normalite deserves to be heard.</p>
             </div>
-            <div className="campus-photo-grid">
-              {campusPhotos.map(({ src, alt, caption, layout }, index) => (
-                <figure
-                  key={src}
-                  className={`campus-photo-tile ${layout}`}
-                  style={{ '--campus-photo-delay': `${Math.min(index * 65, 260)}ms` }}
-                >
-                  <img src={src} alt={alt} loading="lazy" decoding="async" />
-                  <figcaption>{caption}</figcaption>
-                </figure>
-              ))}
-            </div>
+            <CircularGallery
+              items={campusPhotos}
+              className="campus-photo-gallery"
+              font="600 30px Inter"
+              bend={3}
+              textColor="#71717a"
+              borderRadius={0.05}
+              scrollEase={0.05}
+              itemSize={1}
+              itemAspect={0.78}
+              gap={0.26}
+              wave={1}
+              fadeEdges={0.12}
+              shadow={0.25}
+              scrollSpeed={2}
+              autoScroll={0}
+              snap
+              grayscale={false}
+              showTitles
+              openOnClick
+              intro
+            />
           </section>
 
           <section className="campus-video-section" data-scroll-reveal aria-labelledby="campus-video-title">
@@ -210,13 +268,13 @@ export default function CampusCareLanding({ onLogin }) {
               <h2 id="campus-video-title">Welcome to Western Mindanao State University!</h2>
               <p>Watch the official video from WMSU Specials.</p>
             </div>
-            <div className="campus-video-frame">
+            <div id="campus-video-frame" className="campus-video-frame">
               <iframe
-                src="https://www.youtube-nocookie.com/embed/JoimFFEafbE"
+                src={`https://www.youtube-nocookie.com/embed/JoimFFEafbE?autoplay=${isVideoInView ? 1 : 0}&mute=1&playsinline=1`}
                 title="Welcome to Western Mindanao State University! — WMSU Specials"
                 loading="lazy"
                 referrerPolicy="strict-origin-when-cross-origin"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />
             </div>
@@ -303,6 +361,65 @@ export default function CampusCareLanding({ onLogin }) {
             </div>
           </section>
 
+          <section id="faq" className="scroll-mt-24 py-16" data-scroll-reveal aria-labelledby="landing-faq-title">
+            <div className="mx-auto mb-10 max-w-2xl text-center">
+              <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-rose-100 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-600">
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" /> Helpful Information
+              </span>
+              <h2 id="landing-faq-title" className="mb-3 text-2xl font-bold text-slate-900 sm:text-3xl">Frequently Asked Questions</h2>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Quick answers about getting started, verification, and tracking a concern.
+              </p>
+            </div>
+            <div className="mx-auto max-w-3xl divide-y divide-slate-200 rounded-2xl border border-slate-200/80 bg-white/90 px-5 shadow-sm sm:px-7">
+              <details className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rose-600">
+                  What is CampusCare?
+                  <ChevronDown className="h-4 w-4 shrink-0 text-rose-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pt-3 text-xs leading-relaxed text-slate-600">
+                  CampusCare is WMSU&apos;s Student Complaint and Grievance Tracking System. Students can submit concerns and follow their case status through the portal.
+                </p>
+              </details>
+              <details className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rose-600">
+                  Can I browse the portal before my account is fully verified?
+                  <ChevronDown className="h-4 w-4 shrink-0 text-rose-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pt-3 text-xs leading-relaxed text-slate-600">
+                  Yes. You can sign in and browse while verification is pending, but you cannot file a grievance until your WMSU email is verified and an administrator approves your COR.
+                </p>
+              </details>
+              <details className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rose-600">
+                  How do I complete verification?
+                  <ChevronDown className="h-4 w-4 shrink-0 text-rose-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pt-3 text-xs leading-relaxed text-slate-600">
+                  Sign in and open Account Verification. Verify your WMSU email using the code sent to you, then upload your COR for administrator review.
+                </p>
+              </details>
+              <details className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rose-600">
+                  Where can I track a submitted grievance?
+                  <ChevronDown className="h-4 w-4 shrink-0 text-rose-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pt-3 text-xs leading-relaxed text-slate-600">
+                  Sign in and open My Grievances to see your case details and current status.
+                </p>
+              </details>
+              <details className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rose-600">
+                  Can I edit or withdraw a grievance after submitting it?
+                  <ChevronDown className="h-4 w-4 shrink-0 text-rose-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pt-3 text-xs leading-relaxed text-slate-600">
+                  You can edit or withdraw your grievance while its status is Submitted and before an administrator begins reviewing it.
+                </p>
+              </details>
+            </div>
+          </section>
+
           <section id="contact" className="scroll-mt-24 py-16" data-scroll-reveal>
             <div className="mx-auto mb-12 max-w-2xl text-center">
               <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-rose-100 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-600">
@@ -357,8 +474,11 @@ export default function CampusCareLanding({ onLogin }) {
           </section>
         </main>
 
-        <footer className="mt-20 border-t border-slate-200/80 py-8 text-center text-xs text-slate-500">
+        <footer className="mt-20 border-t border-slate-200/80 py-8 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-4">
           <p>Western Mindanao State University SCGTS — © {new Date().getFullYear()} CampusCare. All rights reserved.</p>
+          <a href="#privacy" className="font-medium text-slate-600 hover:text-rose-600 transition-colors">
+            Data Privacy (RA 10173)
+          </a>
         </footer>
       </div>
     </div>

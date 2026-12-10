@@ -7,7 +7,8 @@
 //
 // `requireAdmin` authenticates a session and restricts access to admins.
 // Nothing is stored: all numbers are computed from the complaints table on each request.
-// The schema has no resolved_at, so updated_at is used as an estimate for resolved cases.
+// Resolution dates come from complaints.resolved_at (maintained on status transitions);
+// updated_at is only a fallback for rows resolved before that column existed.
 
 // Identifiers are trusted config, never user input.
 const T = {
@@ -19,8 +20,9 @@ const T = {
   status: 'c.status',
   student: 'c.student_id',
   created: 'c.created_at',
-  resolved: "CASE WHEN c.status IN ('Resolved', 'Closed') THEN c.updated_at END",
+  resolved: "COALESCE(c.resolved_at, CASE WHEN c.status IN ('Resolved', 'Closed') THEN c.updated_at END)",
 };
+const MAX_EXPORT_ROWS = 50000;
 const STATUSES = [
   'Submitted',
   'Under Review',
@@ -250,20 +252,33 @@ module.exports = function mountAnalytics({ app, pool, requireAdmin }) {
   });
 
   // Export: same filters, no pagination. format=csv downloads a file, format=json feeds the PDF builder.
+  // Capped at MAX_EXPORT_ROWS; the true total and truncation flag are reported in
+  // X-CampusCare-Export-* headers (CSV) and the JSON body so callers can warn the user.
   app.get(`${base}/export`, guard, async (req, res) => {
     const w = parse(req, res);
     if (!w) return;
     try {
-      const r = await pool.query(
-        `SELECT ${selectCols} FROM ${T.table} ${w.sql} ORDER BY ${T.created} DESC, ${T.id} DESC LIMIT 50000`,
-        w.params
-      );
-      if (!r.rows.length) return res.status(404).json({ error: 'No complaints match the selected filters.' });
+      const [countResult, rowsResult] = await Promise.all([
+        pool.query(`SELECT COUNT(*)::bigint AS total FROM ${T.table} ${w.sql}`, w.params),
+        pool.query(
+          `SELECT ${selectCols} FROM ${T.table} ${w.sql}
+           ORDER BY ${T.created} DESC, ${T.id} DESC
+           LIMIT $${w.params.length + 1}`,
+          [...w.params, MAX_EXPORT_ROWS + 1],
+        ),
+      ]);
+      const total = Number(countResult.rows[0].total);
+      if (!total) return res.status(404).json({ error: 'No complaints match the selected filters.' });
+      const truncated = total > MAX_EXPORT_ROWS;
+      const rows = rowsResult.rows.slice(0, MAX_EXPORT_ROWS);
+      res.setHeader('X-CampusCare-Export-Count', String(total));
+      res.setHeader('X-CampusCare-Export-Limit', String(MAX_EXPORT_ROWS));
+      res.setHeader('X-CampusCare-Export-Truncated', String(truncated));
 
       if (req.query.format === 'csv') {
-        const head = ['Ticket ID', 'Complaint Title', 'Category', 'Department', 'Submission Date', 'Current Status', 'Resolution Date (estimated)'];
+        const head = ['Ticket ID', 'Complaint Title', 'Category', 'Department', 'Submission Date', 'Current Status', 'Resolution Date'];
         const lines = [head.join(',')].concat(
-          r.rows.map((x) =>
+          rows.map((x) =>
             [x.ticket, x.title, x.category, x.department, x.submitted, x.status, x.resolved].map(csvCell).join(',')
           )
         );
@@ -272,10 +287,14 @@ module.exports = function mountAnalytics({ app, pool, requireAdmin }) {
         res.setHeader('Content-Disposition', `attachment; filename="CampusCare_Complaint_Report_${day}.csv"`);
         return res.send('\uFEFF' + lines.join('\r\n')); // BOM so Excel reads UTF-8
       }
-      res.json({ total: r.rows.length, rows: r.rows });
+      return res.json({ total, rows, truncated, limit: MAX_EXPORT_ROWS });
     } catch (e) {
       console.error('analytics/export', e);
       res.status(500).json({ error: 'Export failed. Please try again.' });
     }
   });
 };
+
+module.exports.buildWhere = buildWhere;
+module.exports.csvCell = csvCell;
+module.exports.MAX_EXPORT_ROWS = MAX_EXPORT_ROWS;

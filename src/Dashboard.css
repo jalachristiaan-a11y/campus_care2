@@ -1525,40 +1525,73 @@
 
 /* Student dashboard layout */
 .dashboard-container {
-  --campuscare-crimson: #800020;
-  --campuscare-crimson-dark: #66001a;
-  --campuscare-crimson-soft: #fff1f3;
+  --campuscare-crimson: #111827;
+  --campuscare-crimson-dark: #404040;
+  --campuscare-crimson-soft: #f1f5f9;
   min-height: 100vh;
-  padding: clamp(0.75rem, 2.5vw, 2rem);
-  background:
-    radial-gradient(ellipse at 12% 10%, rgba(128, 0, 32, 0.1), transparent 36%),
-    #fff5f6;
-  color: #242033;
+  padding: 0;
+  background: #f1f5f9;
+  color: #475569;
 }
 
 .student-portal-shell {
   display: flex;
-  width: min(100%, 1440px);
-  min-height: calc(100vh - clamp(1.5rem, 5vw, 4rem));
-  margin: 0 auto;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 1.65rem;
+  border: 0;
+  border-radius: 0;
   background: #fff;
-  box-shadow: 0 24px 70px rgba(80, 0, 20, 0.14);
+  box-shadow: none;
 }
 
 .student-sidebar {
   display: flex;
-  width: 204px;
-  flex: 0 0 204px;
+  width: 16rem;
+  flex: 0 0 16rem;
   flex-direction: column;
   gap: 2rem;
   margin: 1rem 0 1rem 1rem;
   padding: 1.15rem 0.9rem;
+  border: 1px solid #e2e8f0;
   border-radius: 1.25rem;
-  background: linear-gradient(165deg, #a00028 0%, var(--campuscare-crimson) 48%, var(--campuscare-crimson-dark) 100%);
-  color: #fff;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: width 200ms ease, flex-basis 200ms ease, padding 200ms ease;
+}
+
+.student-sidebar--collapsed {
+  width: 4.75rem;
+  flex-basis: 4.75rem;
+  gap: 1.5rem;
+  padding: 0.75rem 0.5rem;
+}
+
+.student-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.student-sidebar-toggle {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.7rem;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.student-sidebar-toggle:hover {
+  background: #f1f5f9;
 }
 
 .student-sidebar-brand {
@@ -1577,7 +1610,7 @@
   flex: 0 0 auto;
   place-items: center;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  border: 1px solid #e2e8f0;
   border-radius: 0.9rem;
   background: #fff;
 }
@@ -1602,10 +1635,25 @@
 
 .student-sidebar-brand small {
   margin-top: 0.15rem;
-  color: rgba(255, 255, 255, 0.75);
+  color: #64748b;
   font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.07em;
+}
+
+.student-sidebar--collapsed .student-sidebar-top {
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.student-sidebar--collapsed .student-sidebar-brand {
+  justify-content: center;
+}
+
+.student-sidebar--collapsed .student-sidebar-brand > span:last-child,
+.student-sidebar--collapsed .student-sidebar-link span,
+.student-sidebar--collapsed .student-sidebar-logout span {
+  display: none;
 }
 
 .student-sidebar-nav {
@@ -1624,7 +1672,7 @@
   border: 0;
   border-radius: 0.7rem;
   background: transparent;
-  color: rgba(255, 255, 255, 0.73);
+  color: #475569;
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
@@ -1635,14 +1683,14 @@
 
 .student-sidebar-link:hover,
 .student-sidebar-logout:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: #f8fafc;
+  color: #0f172a;
 }
 
 .student-sidebar-link.active {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-  box-shadow: inset 3px 0 #fff;
+  background: #f1f5f9;
+  color: #0f172a;
+  box-shadow: inset 3px 0 #111827;
 }
 
 .student-sidebar-link svg,
@@ -1655,6 +1703,22 @@
   margin-top: auto;
 }
 
+.student-sidebar--collapsed .student-sidebar-nav {
+  justify-items: center;
+}
+
+.student-sidebar--collapsed .student-sidebar-link,
+.student-sidebar--collapsed .student-sidebar-logout {
+  justify-content: center;
+  gap: 0;
+  padding-right: 0.4rem;
+  padding-left: 0.4rem;
+}
+
+.student-sidebar--collapsed .student-sidebar-logout {
+  width: 100%;
+}
+
 .student-workspace {
   display: flex;
   min-width: 0;
@@ -1663,16 +1727,20 @@
 }
 
 .student-topbar {
-  position: relative;
+  position: sticky;
+  top: 1rem;
   z-index: 20;
   display: flex;
-  min-height: 5.5rem;
+  min-height: 3.75rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.85rem clamp(1.25rem, 3vw, 2.5rem);
-  border: 0;
+  margin: 1rem 1rem 0;
+  padding: 0.65rem clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
   background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .student-topbar-title span,
@@ -1682,14 +1750,14 @@
 
 .student-topbar-title span {
   margin-bottom: 0.15rem;
-  color: #9a7f84;
+  color: #64748b;
   font-size: 0.59rem;
   font-weight: 750;
   letter-spacing: 0.14em;
 }
 
 .student-topbar-title strong {
-  color: #29233a;
+  color: #0f172a;
   font-size: 1rem;
   font-weight: 750;
 }
@@ -1713,10 +1781,10 @@
   height: 2.45rem;
   flex: 0 0 auto;
   place-items: center;
-  border: 2px solid var(--campuscare-crimson);
+  border: 1px solid #cbd5e1;
   border-radius: 50%;
-  background: var(--campuscare-crimson-soft);
-  color: var(--campuscare-crimson);
+  background: #f1f5f9;
+  color: #334155;
   font-size: 0.7rem;
   font-weight: 800;
 }
@@ -1729,7 +1797,7 @@
 
 .student-profile-copy strong {
   overflow: hidden;
-  color: #2b2638;
+  color: #0f172a;
   font-size: 0.73rem;
   font-weight: 750;
   text-overflow: ellipsis;
@@ -1739,7 +1807,7 @@
 .student-profile-copy small {
   overflow: hidden;
   max-width: 12rem;
-  color: #938187;
+  color: #64748b;
   font-size: 0.63rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1748,13 +1816,13 @@
 .student-topbar .student-notifications-button {
   width: 2.35rem;
   height: 2.35rem;
-  border: 0;
-  background: #faf8fd;
-  color: #51465f;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
 }
 
 .student-topbar .student-notifications-button:hover {
-  background: var(--campuscare-crimson-soft);
+  background: #f1f5f9;
   color: var(--campuscare-crimson);
 }
 
@@ -1763,7 +1831,7 @@
   max-width: none;
   flex: 1;
   gap: 1.35rem;
-  padding: 0.65rem clamp(1.25rem, 3vw, 2.5rem) 2rem;
+  padding: 1.25rem clamp(1rem, 2vw, 1.5rem) 2rem;
 }
 
 .welcome-banner {
@@ -1771,17 +1839,17 @@
   min-height: 10.5rem;
   overflow: hidden;
   padding: 1.65rem 2rem;
-  border: 0;
+  border: 1px solid #e2e8f0;
   border-radius: 1.15rem;
   background: #fff;
-  color: #242033;
-  box-shadow: 0 12px 28px rgba(80, 0, 20, 0.08);
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .welcome-banner::before,
 .welcome-banner::after {
   position: absolute;
-  border: 1px solid rgba(128, 0, 32, 0.1);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 50%;
   content: '';
   pointer-events: none;
@@ -1809,24 +1877,24 @@
 
 .welcome-date {
   margin-bottom: 1.15rem;
-  color: #817178;
+  color: #64748b;
   font-size: 0.68rem;
 }
 
 .welcome-heading {
   margin-bottom: 0.35rem;
-  color: var(--campuscare-crimson);
+  color: #0f172a;
   font-size: clamp(1.4rem, 2.2vw, 1.85rem);
   font-weight: 800;
   letter-spacing: -0.035em;
 }
 
 .welcome-student-id {
-  color: #675b60;
+  color: #475569;
 }
 
 .welcome-student-id strong {
-  color: #30272b;
+  color: #0f172a;
 }
 
 .welcome-student-id svg {
@@ -1848,17 +1916,17 @@
   height: 8.5rem;
   place-items: center;
   transform: translateY(-50%) rotate(-9deg);
-  color: rgba(128, 0, 32, 0.22);
-  filter: drop-shadow(0 10px 12px rgba(81, 0, 16, 0.08));
+  color: rgba(71, 85, 105, 0.2);
+  filter: drop-shadow(0 10px 12px rgba(15, 23, 42, 0.06));
 }
 
 .welcome-illustration::before {
   position: absolute;
   width: 6rem;
   height: 6rem;
-  border: 1px solid rgba(128, 0, 32, 0.16);
+  border: 1px solid rgba(71, 85, 105, 0.12);
   border-radius: 1.4rem;
-  background: rgba(128, 0, 32, 0.035);
+  background: rgba(241, 245, 249, 0.7);
   content: '';
   transform: rotate(9deg);
 }
@@ -1875,7 +1943,7 @@
   border-color: var(--campuscare-crimson);
   background: var(--campuscare-crimson);
   color: #fff;
-  box-shadow: 0 5px 14px rgba(128, 0, 32, 0.18);
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12);
 }
 
 .welcome-banner .file-case-btn:hover {
@@ -1891,9 +1959,9 @@
 }
 
 .college-tag {
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
 }
 
 .dashboard-columns {
@@ -1916,13 +1984,14 @@
 
 .metric-box {
   padding: 1.05rem 1.1rem;
-  border: 1px solid #f0ebf7;
+  border: 1px solid #e2e8f0;
   border-radius: 1rem;
+  background: #fff;
   box-shadow: 0 5px 16px rgba(52, 35, 75, 0.035);
 }
 
 .metric-label {
-  color: #81788e;
+  color: #64748b;
   font-size: 0.72rem;
 }
 
@@ -1937,12 +2006,12 @@
 }
 
 .metric-num {
-  color: #29233a;
+  color: #0f172a;
   font-size: 1.65rem;
 }
 
 .metric-sub {
-  color: #9a92a8;
+  color: #64748b;
   font-size: 0.68rem;
 }
 
@@ -1951,7 +2020,7 @@
 }
 
 .section-title {
-  color: #2b2638;
+  color: #0f172a;
   font-size: 1rem;
 }
 
@@ -1961,12 +2030,13 @@
 
 .dashboard-empty-grievances,
 .case-card {
-  border-color: #f0ebf7;
+  border-color: #e2e8f0;
   border-radius: 1rem;
 }
 
 .case-card {
-  box-shadow: 0 5px 16px rgba(52, 35, 75, 0.035);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .dashboard-aside {
@@ -1975,10 +2045,10 @@
 
 .daily-notice-card {
   padding: 1.1rem;
-  border: 1px solid #f0ebf7;
+  border: 1px solid #e2e8f0;
   border-radius: 1rem;
   background: #fff;
-  box-shadow: 0 5px 16px rgba(52, 35, 75, 0.035);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .daily-notice-heading {
@@ -1990,7 +2060,7 @@
 }
 
 .daily-notice-eyebrow {
-  color: #a092b1;
+  color: #64748b;
   font-size: 0.53rem;
   font-weight: 750;
   letter-spacing: 0.12em;
@@ -1998,7 +2068,7 @@
 
 .daily-notice-heading h2 {
   margin-top: 0.2rem;
-  color: #2b2638;
+  color: #0f172a;
   font-size: 0.96rem;
   font-weight: 750;
 }
@@ -2023,7 +2093,7 @@
 }
 
 .daily-notice-list li + li {
-  border-top: 1px solid #f2eef7;
+  border-top: 1px solid #e2e8f0;
 }
 
 .daily-notice-item {
@@ -2039,7 +2109,7 @@
 }
 
 .daily-notice-item:hover strong {
-  color: var(--campuscare-crimson-dark);
+  color: #0f172a;
 }
 
 .daily-notice-dot {
@@ -2059,7 +2129,7 @@
 }
 
 .daily-notice-item strong {
-  color: #302a3b;
+  color: #1e293b;
   font-size: 0.69rem;
   font-weight: 750;
   line-height: 1.35;
@@ -2067,14 +2137,14 @@
 
 .daily-notice-item small {
   overflow: hidden;
-  color: #8d8598;
+  color: #64748b;
   font-size: 0.61rem;
   line-height: 1.45;
   text-overflow: ellipsis;
 }
 
 .daily-notice-item .daily-notice-status {
-  color: #a59bad;
+  color: #64748b;
 }
 
 .daily-notice-empty {
@@ -2084,13 +2154,13 @@
   justify-items: center;
   gap: 0.65rem;
   padding: 1rem;
-  color: #9b6877;
+  color: #64748b;
   text-align: center;
 }
 
 .daily-notice-empty p {
   max-width: 13rem;
-  color: #8d8598;
+  color: #64748b;
   font-size: 0.68rem;
   line-height: 1.5;
 }
@@ -2129,7 +2199,7 @@
 .student-help-intro,
 .student-help-card,
 .student-help-faq {
-  border-color: #f0ebf7;
+  border-color: #e2e8f0;
   border-radius: 1rem;
 }
 
@@ -2165,6 +2235,49 @@
     padding: 0.8rem;
   }
 
+  .student-sidebar.student-sidebar--collapsed {
+    width: auto;
+    flex-basis: auto;
+    gap: 0.8rem;
+    padding: 0.8rem;
+  }
+
+  .student-sidebar-toggle {
+    display: none;
+  }
+
+  .student-sidebar--collapsed .student-sidebar-top {
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+
+  .student-sidebar--collapsed .student-sidebar-brand > span:last-child,
+  .student-sidebar--collapsed .student-sidebar-link span {
+    display: block;
+  }
+
+  .student-sidebar--collapsed .student-sidebar-nav {
+    display: flex;
+    justify-items: normal;
+  }
+
+  .student-sidebar--collapsed .student-sidebar-link {
+    width: auto;
+    justify-content: flex-start;
+    gap: 0.7rem;
+    padding: 0.65rem 0.7rem;
+  }
+
+  .student-sidebar.student-sidebar--collapsed .student-sidebar-logout span {
+    display: none;
+  }
+
+  .student-sidebar--collapsed .student-sidebar-logout {
+    width: auto;
+    justify-content: center;
+    padding: 0.55rem;
+  }
+
   .student-sidebar-brand {
     align-self: flex-start;
   }
@@ -2182,7 +2295,7 @@
   }
 
   .student-sidebar-link.active {
-    box-shadow: inset 0 -3px #fff;
+    box-shadow: inset 0 -3px #111827;
   }
 
   .student-sidebar-logout {
@@ -2211,7 +2324,7 @@
 @media (max-width: 600px) {
   .dashboard-container {
     padding: 0;
-    background: #fff;
+    background: #f1f5f9;
   }
 
   .student-portal-shell {
@@ -2257,6 +2370,7 @@
 
   .student-topbar {
     min-height: 4.5rem;
+    margin: 0.65rem 0.65rem 0;
     padding: 0.5rem 1rem;
   }
 

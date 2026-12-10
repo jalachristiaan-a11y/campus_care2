@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './apiClient.js';
 import CorPreviewModal from './CorPreviewModal.jsx';
+import './StudentVerification.css';
 
-export default function StudentVerification({ user, onComplete, onBack }) {
+export default function StudentVerification({
+  user,
+  embedded = false,
+  onComplete,
+  onBack,
+  onStatusChange,
+}) {
   const corInputRef = useRef(null);
   const [code, setCode] = useState('');
   const [emailStatus, setEmailStatus] = useState('');
@@ -15,6 +22,17 @@ export default function StudentVerification({ user, onComplete, onBack }) {
   const [busy, setBusy] = useState(false);
   const [corBusy, setCorBusy] = useState(false);
   const [emailVerified, setEmailVerified] = useState(Boolean(user?.emailVerified));
+  const [statusRefreshError, setStatusRefreshError] = useState('');
+  const PageContainer = embedded ? 'section' : 'main';
+
+  const applySessionStatus = useCallback((sessionUser) => {
+    setEmailVerified(Boolean(sessionUser.emailVerified));
+    setCorStatus(sessionUser.corStatus || 'pending');
+    setCorSubmitted(Boolean(sessionUser.corSubmitted));
+    setCorFileName(sessionUser.corFileName || '');
+    setStatusRefreshError('');
+    onStatusChange?.(sessionUser);
+  }, [onStatusChange]);
 
   useEffect(() => {
     let active = true;
@@ -40,33 +58,29 @@ export default function StudentVerification({ user, onComplete, onBack }) {
 
   useEffect(() => {
     let active = true;
-    if (!corBusy) {
+    const refreshStatus = () => {
+      if (document.hidden) return;
+      if (corBusy) return;
       apiRequest('/api/auth/session')
         .then((result) => {
           if (!active) return;
-          setEmailVerified(Boolean(result.user.emailVerified));
-          setCorStatus(result.user.corStatus);
-          setCorSubmitted(Boolean(result.user.corSubmitted));
-          setCorFileName(result.user.corFileName || '');
+          applySessionStatus(result.user);
         })
-        .catch(() => {});
-    }
-    const intervalId = window.setInterval(() => {
-      apiRequest('/api/auth/session')
-        .then((result) => {
-          if (!active) return;
-          setEmailVerified(Boolean(result.user.emailVerified));
-          setCorStatus(result.user.corStatus);
-          setCorSubmitted(Boolean(result.user.corSubmitted));
-          setCorFileName(result.user.corFileName || '');
+        .catch((error) => {
+          if (active) {
+            setStatusRefreshError(
+              error instanceof Error ? error.message : 'Unable to refresh your verification status.',
+            );
+          }
         })
-        .catch(() => {});
-    }, 10000);
+    };
+    refreshStatus();
+    const intervalId = window.setInterval(refreshStatus, 10000);
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [corBusy]);
+  }, [applySessionStatus, corBusy]);
 
   const sendCode = async () => {
     setBusy(true);
@@ -92,6 +106,14 @@ export default function StudentVerification({ user, onComplete, onBack }) {
       });
       setEmailStatus(result.message);
       setEmailVerified(true);
+      try {
+        const sessionResult = await apiRequest('/api/auth/session');
+        applySessionStatus(sessionResult.user);
+      } catch (error) {
+        setStatusRefreshError(
+          error instanceof Error ? error.message : 'Unable to refresh your verification status.',
+        );
+      }
     } catch (error) {
       setEmailStatus(error instanceof Error ? error.message : 'Unable to verify the code.');
     } finally {
@@ -150,19 +172,32 @@ export default function StudentVerification({ user, onComplete, onBack }) {
   const complete = emailVerified && corApproved;
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
-        <h1 className="text-2xl font-bold text-slate-900">Account Verification</h1>
-        <p className="mt-1 text-sm text-slate-500">
+    <PageContainer
+      className={embedded
+        ? 'student-verification-embedded'
+        : 'student-verification-page min-h-screen bg-slate-50 flex items-center justify-center p-4'}
+      aria-labelledby={embedded ? 'student-verification-title' : undefined}
+    >
+      <section className={embedded
+        ? 'student-verification-card w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
+        : 'w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl'}
+      >
+        <h1 id="student-verification-title" className="student-verification-title text-2xl font-bold text-slate-900">Account Verification</h1>
+        <p className="student-verification-description mt-1 text-sm text-slate-500">
           Verify your WMSU email and submit your Certificate of Registration before filing complaints.
         </p>
+        {embedded && (
+          <p className="student-verification-note mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+            You can browse the portal while verification is pending. Filing is available after your WMSU email is verified and your COR is approved.
+          </p>
+        )}
 
-        <div className="mt-6 space-y-3 rounded-2xl border border-slate-200 p-4">
-          <h2 className="font-bold text-slate-800">1. Verify WMSU Email</h2>
-          <button type="button" onClick={sendCode} disabled={busy || emailVerified} className="rounded-lg bg-[#800020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+        <div className={`student-verification-step mt-6 space-y-3 rounded-2xl border border-slate-200 p-4${embedded ? ' student-verification-step--embedded' : ''}`}>
+          <h2 className="student-verification-step-title font-bold text-slate-800">1. Verify WMSU Email</h2>
+          <button type="button" onClick={sendCode} disabled={busy || emailVerified} className="student-verification-send rounded-lg bg-[#800020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {busy ? 'Working…' : 'Send verification code'}
           </button>
-          <form onSubmit={verifyCode} className="flex gap-2">
+          <form onSubmit={verifyCode} className="student-verification-code-form flex gap-2">
             <input
               name="verification-code"
               inputMode="numeric"
@@ -170,22 +205,23 @@ export default function StudentVerification({ user, onComplete, onBack }) {
               value={code}
               onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="6-digit code"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2"
+              className="student-verification-code-input min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2"
               disabled={emailVerified}
             />
-            <button type="submit" disabled={busy || emailVerified || code.length !== 6} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-60">
+            <button type="submit" disabled={busy || emailVerified || code.length !== 6} className="student-verification-verify rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-60">
               Verify
             </button>
           </form>
-          {emailStatus && <p role="status" className="text-sm text-slate-600">{emailStatus}</p>}
-          {emailVerified && <p className="text-sm font-semibold text-emerald-700">Email verified.</p>}
+          {emailStatus && <p role="status" className="student-verification-message text-sm text-slate-600">{emailStatus}</p>}
+          {statusRefreshError && <p role="alert" className="student-verification-message text-sm text-rose-700">{statusRefreshError}</p>}
+          {emailVerified && <p className="student-verification-message text-sm font-semibold text-emerald-700">Email verified.</p>}
         </div>
 
-        <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 p-4">
-          <h2 className="font-bold text-slate-800">2. Submit COR</h2>
+        <div className={`student-verification-step mt-4 space-y-3 rounded-2xl border border-slate-200 p-4${embedded ? ' student-verification-step--embedded' : ''}`}>
+          <h2 className="student-verification-step-title font-bold text-slate-800">2. Submit COR</h2>
           <label
             htmlFor="student-cor-upload"
-            className="inline-flex cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="student-verification-upload inline-flex cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             {corSubmitted ? 'Replace COR file' : 'Choose COR file'}
           </label>
@@ -198,29 +234,44 @@ export default function StudentVerification({ user, onComplete, onBack }) {
             onChange={submitCor}
             disabled={corBusy || corApproved}
           />
-          {corStatusMessage && <p role="status" className="text-sm text-slate-600">{corStatusMessage}</p>}
-          {corSubmitted && corFileName && <p className="break-all text-sm text-slate-600">Submitted file: {corFileName}</p>}
+          {corStatusMessage && <p role="status" className="student-verification-message text-sm text-slate-600">{corStatusMessage}</p>}
+          {corSubmitted && corFileName && <p className="student-verification-message break-all text-sm text-slate-600">Submitted file: {corFileName}</p>}
           {corDocument && (
             <button
               type="button"
               onClick={() => setCorPreviewOpen(true)}
-              className="text-sm font-semibold text-[#800020] underline"
+              className="student-verification-review text-sm font-semibold text-[#800020] underline"
             >
               Review submitted COR
             </button>
           )}
-          {!corSubmitted && <p className="text-sm text-slate-500">No COR has been submitted yet.</p>}
-          {corSubmitted && corStatus === 'pending' && <p className="text-sm text-amber-700">COR submitted. Waiting for administrator approval.</p>}
-          {corSubmitted && corStatus === 'rejected' && <p className="text-sm text-rose-700">COR was rejected. Please upload a corrected copy.</p>}
-          {corApproved && <p className="text-sm font-semibold text-emerald-700">COR approved.</p>}
+          {!corSubmitted && <p className="student-verification-message text-sm text-slate-500">No COR has been submitted yet.</p>}
+          {corSubmitted && corStatus === 'pending' && <p className="student-verification-message text-sm text-amber-700">COR submitted. Waiting for administrator approval.</p>}
+          {corSubmitted && corStatus === 'rejected' && <p className="student-verification-message text-sm text-rose-700">COR was rejected. Please upload a corrected copy.</p>}
+          {corApproved && <p className="student-verification-message text-sm font-semibold text-emerald-700">COR approved.</p>}
         </div>
 
-        <div className="mt-6 flex justify-between gap-3">
-          <button type="button" onClick={onBack} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Log Out</button>
-          <button type="button" onClick={onComplete} disabled={!complete} className="rounded-lg bg-[#800020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            Continue
-          </button>
-        </div>
+        {embedded ? (
+          <div className="student-verification-actions mt-6 flex flex-col justify-between gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center">
+            <p className={`student-verification-message ${complete ? 'text-sm font-semibold text-emerald-700' : 'text-sm text-slate-600'}`} role="status">
+              {complete
+                ? 'Your account is verified and ready to file grievances.'
+                : 'Complete both verification steps before filing a grievance.'}
+            </p>
+            {complete && (
+              <button type="button" onClick={onComplete} className="student-verification-continue rounded-lg bg-[#800020] px-4 py-2 text-sm font-semibold text-white">
+                Go to Submit Case
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 flex justify-between gap-3">
+            <button type="button" onClick={onBack} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Log Out</button>
+            <button type="button" onClick={onComplete} disabled={!complete} className="rounded-lg bg-[#800020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              Continue
+            </button>
+          </div>
+        )}
       </section>
       {corPreviewOpen && corDocument && (
         <CorPreviewModal
@@ -229,6 +280,6 @@ export default function StudentVerification({ user, onComplete, onBack }) {
           allowDownload={false}
         />
       )}
-    </main>
+    </PageContainer>
   );
 }

@@ -15,6 +15,7 @@ const categories = [
 
 export default function SubmitGrievance({
   editingGrievance = null,
+  embedded = false,
   onCancel,
   onSubmit,
   onUpdateSuccess,
@@ -45,6 +46,7 @@ export default function SubmitGrievance({
     Math.max(0, categories.indexOf(editingGrievance?.category ?? '')),
   );
   const [categoryError, setCategoryError] = useState('');
+  const PageContainer = embedded ? 'section' : 'main';
 
   useEffect(() => {
     if (isEditing) return undefined;
@@ -235,7 +237,11 @@ export default function SubmitGrievance({
   };
 
   return (
-    <main className="submit-grievance-page">
+    <PageContainer
+      className={`submit-grievance-page${embedded ? ' submit-grievance-page--embedded' : ''}`}
+      aria-labelledby={embedded ? 'submit-grievance-title' : undefined}
+    >
+      {!embedded && (
       <header className="submit-grievance-header" data-scroll-reveal>
         <div>
           <span className="submit-grievance-brand">WMSU CampusCare</span>
@@ -245,11 +251,12 @@ export default function SubmitGrievance({
           {isEditing ? 'Back to My Grievances' : 'Back to dashboard'}
         </button>
       </header>
+      )}
 
       <section className="submit-grievance-card" data-scroll-reveal>
         <div className="submit-grievance-heading">
           <span className="submit-eyebrow">{isEditing ? 'UPDATE SUBMISSION' : 'NEW SUBMISSION'}</span>
-          <h1>{isEditing ? 'Edit your grievance' : 'File a grievance'}</h1>
+          <h1 id="submit-grievance-title">{isEditing ? 'Edit your grievance' : 'File a grievance'}</h1>
           <p>{isEditing
             ? `Update the details for ${editingGrievance.id} while it is waiting in the queue.`
             : 'Share the details of your concern. Your submission will be handled confidentially.'}</p>
@@ -495,6 +502,6 @@ export default function SubmitGrievance({
           onConfirm={saveGrievance}
         />
       )}
-    </main>
+    </PageContainer>
   );
 }

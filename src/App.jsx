@@ -1,20 +1,40 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Eye,
   EyeOff,
   CheckCircle2,
 } from 'lucide-react';
-import campusCareAuthBackground from './assets/campuscare-auth-background.png';
+import campusCareAuthBackground from './assets/campuscare-auth-background.webp';
 import CampusCareLanding from './CampusCareLanding.jsx';
-import Register from './Register.jsx';
-import StudentVerification from './StudentVerification.jsx';
-import Dashboard from './Dashboard.jsx';
-import SubmitGrievance from './SubmitGrievance.jsx';
-import GrievanceQueue from './GrievanceQueue.jsx';
+import FirstLoginPasswordChange from './FirstLoginPasswordChange.jsx';
+import PrivacyNotice from './PrivacyNotice.jsx';
+
+// Code-split the role-specific/heavy views so students don't download the
+// admin queue (incl. analytics + PDF builder) or the superadmin console,
+// and vice versa. Landing/login stay in the initial bundle.
+const Register = lazy(() => import('./Register.jsx'));
+const StudentVerification = lazy(() => import('./StudentVerification.jsx'));
+const Dashboard = lazy(() => import('./Dashboard.jsx'));
+const SubmitGrievance = lazy(() => import('./SubmitGrievance.jsx'));
+const GrievanceQueue = lazy(() => import('./GrievanceQueue.jsx'));
+const SuperadminConsole = lazy(() => import('./SuperadminConsole.jsx'));
+
+const viewLoadingFallback = (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600" role="status">
+    Loading…
+  </div>
+);
 import { apiRequest } from './apiClient.js';
 import useScrollReveal from './useScrollReveal.js';
 
-const protectedViews = new Set(['dashboard', 'admin', 'submit-grievance', 'verification']);
+const protectedViews = new Set([
+  'dashboard',
+  'admin',
+  'superadmin',
+  'submit-grievance',
+  'verification',
+  'change-password',
+]);
 
 const mapApiUser = (user) => ({
   universityEmail: user.email,
@@ -27,7 +47,14 @@ const mapApiUser = (user) => ({
   corStatus: user.cor_status || user.corStatus || 'pending',
   corSubmitted: Boolean(user.corSubmitted || user.cor_submitted_at),
   corFileName: user.corFileName || user.cor_file_name || '',
+  mustChangePassword: Boolean(user.mustChangePassword || user.must_change_password),
 });
+
+const getDefaultViewForUser = (user) => {
+  if (user.role === 'superadmin') return 'superadmin';
+  if (user.role === 'admin') return 'admin';
+  return 'dashboard';
+};
 
 const getInitialView = () => {
   if (typeof window === 'undefined') {
@@ -45,8 +72,16 @@ const getInitialView = () => {
     return 'verification';
   }
 
+  if (window.location.hash === '#change-password') {
+    return 'change-password';
+  }
+
   if (window.location.hash === '#admin') {
     return 'admin';
+  }
+
+  if (window.location.hash === '#superadmin') {
+    return 'superadmin';
   }
 
   if (window.location.hash === '#dashboard') {
@@ -55,6 +90,10 @@ const getInitialView = () => {
 
   if (window.location.hash === '#login') {
     return 'login';
+  }
+
+  if (window.location.hash === '#privacy') {
+    return 'privacy';
   }
 
   if (window.location.hash === '#landing') {
@@ -82,7 +121,7 @@ export default function App() {
   const [savedGrievanceState, setSavedGrievanceState] = useState({ grievances: [], error: '' });
   useScrollReveal(
     `${currentView}:${isAuthLoading ? 'loading' : 'ready'}`,
-    !isAuthLoading && !['dashboard', 'admin'].includes(currentView),
+    !isAuthLoading && !['dashboard', 'admin', 'superadmin'].includes(currentView),
   );
 
   useEffect(() => {
@@ -122,9 +161,56 @@ export default function App() {
 
     const syncViewFromHash = () => {
       const requestedView = getInitialView();
+      if (authSession?.user.mustChangePassword) {
+        if (requestedView !== 'change-password') window.location.hash = '#change-password';
+        setCurrentView('change-password');
+        return;
+      }
+      if (requestedView === 'change-password' && authSession) {
+        const destination = getDefaultViewForUser(authSession.user);
+        window.location.hash = `#${destination}`;
+        setCurrentView(destination);
+        return;
+      }
       if (protectedViews.has(requestedView) && !authSession) {
         window.location.hash = '#login';
         setCurrentView('login');
+        return;
+      }
+      if (authSession?.user.role === 'superadmin' && requestedView !== 'superadmin' && requestedView !== 'privacy') {
+        window.location.hash = '#superadmin';
+        setCurrentView('superadmin');
+        return;
+      }
+      if (requestedView === 'admin' && authSession?.user.role !== 'admin') {
+        const destination = getDefaultViewForUser(authSession.user);
+        window.location.hash = `#${destination}`;
+        setCurrentView(destination);
+        return;
+      }
+      if (
+        ['dashboard', 'submit-grievance', 'verification'].includes(requestedView)
+        && authSession
+        && authSession.user.role !== 'student'
+      ) {
+        const destination = getDefaultViewForUser(authSession.user);
+        window.location.hash = `#${destination}`;
+        setCurrentView(destination);
+        return;
+      }
+      if (
+        ['submit-grievance', 'verification'].includes(requestedView)
+        && authSession?.user.role === 'student'
+      ) {
+        setDashboardTab(requestedView === 'submit-grievance' ? 'Submit Case' : 'Account Verification');
+        window.location.hash = '#dashboard';
+        setCurrentView('dashboard');
+        return;
+      }
+      if (requestedView === 'superadmin' && authSession?.user.role !== 'superadmin') {
+        const destination = getDefaultViewForUser(authSession.user);
+        window.location.hash = `#${destination}`;
+        setCurrentView(destination);
         return;
       }
       setCurrentView(requestedView);
@@ -137,10 +223,15 @@ export default function App() {
   }, [authSession, isAuthLoading]);
 
   useEffect(() => {
-    if (!authSession) return undefined;
+    if (
+      !authSession
+      || authSession.user.mustChangePassword
+      || authSession.user.role === 'superadmin'
+    ) return undefined;
 
     let active = true;
     const refreshComplaints = async () => {
+      if (document.hidden) return;
       try {
         const result = await apiRequest('/api/complaints');
         if (active) {
@@ -198,15 +289,21 @@ export default function App() {
     window.location.hash = '#landing';
   };
 
-  const handleOpenSubmitGrievance = () => {
-    if (!dashboardUser?.emailVerified || dashboardUser?.corStatus !== 'approved') {
-      setCurrentView('verification');
-      window.location.hash = '#verification';
-      return;
-    }
-    setCurrentView('submit-grievance');
-    window.location.hash = '#submit-grievance';
-  };
+  const handleVerificationStatusChange = useCallback((apiUser) => {
+    const refreshedUser = mapApiUser(apiUser);
+    setDashboardUser((currentUser) => {
+      if (
+        currentUser
+        && currentUser.emailVerified === refreshedUser.emailVerified
+        && currentUser.corStatus === refreshedUser.corStatus
+        && currentUser.corSubmitted === refreshedUser.corSubmitted
+        && currentUser.corFileName === refreshedUser.corFileName
+      ) {
+        return currentUser;
+      }
+      return refreshedUser;
+    });
+  }, []);
 
   const handleOpenMyGrievances = () => {
     setDashboardTab('My Grievances');
@@ -307,14 +404,17 @@ export default function App() {
       setAuthSession(session);
       setDashboardUser(session.user);
       const mappedUser = mapApiUser(user);
-      const destination = mappedUser.role === 'admin'
-        ? 'admin'
-        : (!mappedUser.emailVerified || mappedUser.corStatus !== 'approved')
-          ? 'verification'
-          : 'dashboard';
+      setPassword('');
+      const destination = mappedUser.mustChangePassword
+        ? 'change-password'
+        : getDefaultViewForUser(mappedUser);
       setDashboardUser(mappedUser);
       setCurrentView(destination);
-      window.location.hash = `#${destination}`;
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `#${destination}`,
+      );
     } catch (error) {
       setNotification({
         type: 'error',
@@ -325,6 +425,19 @@ export default function App() {
     }
   };
 
+  const handleFirstPasswordChange = async ({ currentPassword, newPassword }) => {
+    await apiRequest('/api/auth/password/change', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const updatedUser = { ...authSession.user, mustChangePassword: false };
+    setAuthSession({ user: updatedUser });
+    setDashboardUser(updatedUser);
+    const destination = getDefaultViewForUser(updatedUser);
+    setCurrentView(destination);
+    window.location.hash = `#${destination}`;
+  };
+
   if (isAuthLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600" role="status">
@@ -333,12 +446,46 @@ export default function App() {
     );
   }
 
+  if (currentView === 'change-password' && authSession) {
+    return (
+      <FirstLoginPasswordChange
+        user={authSession.user}
+        onSubmit={handleFirstPasswordChange}
+        onLogout={handleGoToLogin}
+      />
+    );
+  }
+
+  if (currentView === 'superadmin' && authSession?.user.role === 'superadmin') {
+    return (
+      <Suspense fallback={viewLoadingFallback}>
+        <SuperadminConsole
+          user={dashboardUser}
+          onLogout={handleGoToLogin}
+        />
+      </Suspense>
+    );
+  }
+
   if (currentView === 'admin') {
     return (
       <div className="app-view-transition">
-        <GrievanceQueue
-          user={dashboardUser}
-          onLogout={handleGoToLogin}
+        <Suspense fallback={viewLoadingFallback}>
+          <GrievanceQueue
+            user={dashboardUser}
+            onLogout={handleGoToLogin}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (currentView === 'privacy') {
+    return (
+      <div className="app-view-transition">
+        <PrivacyNotice
+          onBackToLogin={handleGoToLogin}
+          onGoToLanding={handleGoToLanding}
         />
       </div>
     );
@@ -357,9 +504,11 @@ export default function App() {
   if (currentView === 'register') {
     return (
       <div className="app-view-transition">
-        <Register
-          onBackToLogin={handleGoToLogin}
-        />
+        <Suspense fallback={viewLoadingFallback}>
+          <Register
+            onBackToLogin={handleGoToLogin}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -367,8 +516,10 @@ export default function App() {
   if (currentView === 'verification') {
     return (
       <div className="app-view-transition">
+        <Suspense fallback={viewLoadingFallback}>
         <StudentVerification
           user={dashboardUser}
+          onStatusChange={handleVerificationStatusChange}
           onComplete={async () => {
             try {
               const result = await apiRequest('/api/auth/session');
@@ -388,6 +539,7 @@ export default function App() {
           }}
           onBack={handleGoToLogin}
         />
+        </Suspense>
       </div>
     );
   }
@@ -395,17 +547,20 @@ export default function App() {
   if (currentView === 'dashboard') {
     return (
       <div className="app-view-transition">
+        <Suspense fallback={viewLoadingFallback}>
         <Dashboard
           user={dashboardUser}
           grievances={savedGrievanceState.grievances}
           grievanceError={savedGrievanceState.error}
-          onFileGrievance={handleOpenSubmitGrievance}
+          onSubmitGrievance={handleSaveGrievance}
+          onVerificationStatusChange={handleVerificationStatusChange}
           onUpdateGrievance={handleUpdateGrievance}
           onWithdrawGrievance={handleWithdrawGrievance}
           onComplaintStatusUpdate={handleComplaintStatusUpdate}
           onLogout={handleGoToLogin}
           initialTab={dashboardTab}
         />
+        </Suspense>
       </div>
     );
   }
@@ -413,12 +568,14 @@ export default function App() {
   if (currentView === 'submit-grievance') {
     return (
       <div className="app-view-transition">
-        <SubmitGrievance
-          user={dashboardUser}
-          onCancel={handleGrievanceSubmitted}
-          onSubmit={handleSaveGrievance}
-          onViewTickets={handleOpenMyGrievances}
-        />
+        <Suspense fallback={viewLoadingFallback}>
+          <SubmitGrievance
+            user={dashboardUser}
+            onCancel={handleGrievanceSubmitted}
+            onSubmit={handleSaveGrievance}
+            onViewTickets={handleOpenMyGrievances}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -483,7 +640,7 @@ export default function App() {
             <form onSubmit={handleLogin} className="space-y-4 pt-1">
               <div className="space-y-1">
                 <label htmlFor="campus-identifier" className="text-[10px] font-bold tracking-wider text-gray-500 uppercase">
-                  STUDENT ID OR WMSU EMAIL
+                  ACCOUNT ID OR WMSU EMAIL
                 </label>
                 <div className="relative">
                   <input
@@ -495,7 +652,7 @@ export default function App() {
                     required
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
-                    placeholder="Student ID (e.g. 2025-03461) or admin@wmsu.edu.ph"
+                    placeholder="Student ID or WMSU email"
                     className="w-full cursor-text caret-[#800020] px-3.5 py-2.5 sm:py-3 bg-white text-slate-900 font-semibold text-sm rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition-[border-color,box-shadow,background-color] placeholder:text-gray-400"
                   />
                 </div>
