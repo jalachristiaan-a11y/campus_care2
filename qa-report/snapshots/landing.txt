@@ -1,0 +1,120 @@
+- banner:
+  - link "CampusCare home": CampusCare SCGTS
+  - navigation "Main navigation":
+    - button "About Us"
+    - button "Community"
+    - button "FAQ"
+    - button "Contact"
+  - button "Log In"
+- main:
+  - heading "Your voice, our commitment." [level=1]
+  - paragraph: A simple and secure platform for students to submit and track their complaints and concerns. Every voice matters, and every concern deserves action.
+  - button "Submit a Concern"
+  - button "About Us"
+  - region "CampusCare features":
+    - article:
+      - heading "Official & Transparent Process" [level=2]
+      - paragraph: All submissions follow transparent institutional documentation and official grievance records to guarantee accountability and due process.
+    - article:
+      - heading "Real-Time Ticket Tracking" [level=2]
+      - paragraph: Monitor investigation stages, desk review timestamps, and university resolution letters dynamically.
+    - article:
+      - heading "Fair Institutional Process" [level=2]
+      - paragraph: Grievances are directed to the appropriate university reviewers to support impartial, fair resolution.
+  - region "A campus worth speaking up for.":
+    - heading "A campus worth speaking up for." [level=2]
+    - paragraph: From the places we learn to the people who make WMSU feel like home, every Normalite deserves to be heard.
+    - figure "A campus built around possibility":
+      - img "A main campus building at Western Mindanao State University"
+      - text: A campus built around possibility
+    - figure "Student voices shape a stronger community":
+      - img "WMSU Gender Association students gathered at Palaro 2025"
+      - text: Student voices shape a stronger community
+    - figure "College of Engineering":
+      - img "The WMSU College of Engineering building"
+      - text: College of Engineering
+    - figure "University Registrar":
+      - img "The University Registrar Building at WMSU"
+      - text: University Registrar
+    - figure "A familiar campus landmark":
+      - img "A heritage-style academic building surrounded by trees on campus"
+      - text: A familiar campus landmark
+    - figure "Space to grow, learn, and belong":
+      - img "The WMSU campus lawn and academic building"
+      - text: Space to grow, learn, and belong
+  - region "Welcome to Western Mindanao State University!":
+    - heading "Welcome to Western Mindanao State University!" [level=2]
+    - paragraph: Watch the official video from WMSU Specials.
+    - link "Open video on YouTube"
+  - text: Institutional Trust & Mission
+  - heading "About WMSU CampusCare" [level=2]
+  - paragraph: Western Mindanao State University's official Student Complaint and Grievance Tracking System (SCGTS) — ensuring every Normalite has an impartial, safe, and transparent voice.
+  - article:
+    - heading "What is CampusCare?" [level=3]
+    - paragraph: Overseen by the University Ombudsman, CampusCare replaces slow paper-based grievances with secure digital tracking, structured triage, and direct communication.
+    - text: Official WMSU Platform
+  - article:
+    - heading "Protection for Official Complaints" [level=3]
+    - paragraph: Student rights and confidentiality are safeguarded under the WMSU Student Handbook and the Data Privacy Act of 2012 (RA 10173).
+    - text: RA 10173 protected
+  - article:
+    - heading "48-Hour Acknowledgment" [level=3]
+    - paragraph: "Follow the available case stages: Submitted, Under Review, In Progress, and Resolved."
+    - text: Case status updates
+  - text: Student Rights & Due Process
+  - heading "Ready to file or track a university inquiry?" [level=2]
+  - paragraph: Sign in to submit a concern or view the status of a case you have already filed.
+  - button "Submit a Concern"
+  - button "Student Log In"
+  - text: Normalite Solidarity & Care
+  - heading "A vibrant, caring community where every Normalite is heard." [level=2]
+  - paragraph: CampusCare connects students, peer advocates, and counselors to help build a safe, empathetic, and uplifting Western Mindanao State University.
+  - article:
+    - heading "Empathy & Peer Solidarity" [level=3]
+    - paragraph: Find understanding, advice, and peer encouragement when facing campus challenges.
+    - text: Peer support circles
+  - article:
+    - heading "Constructive Dialogues & Town Halls" [level=3]
+    - paragraph: Bring student feedback and university response together to help improve campus life.
+    - text: Student and admin dialogue
+  - article:
+    - heading "Student Wellness & Rights Network" [level=3]
+    - paragraph: Find guidance, wellness support, and information about student concerns.
+    - text: Support for every student
+  - text: CRIMSON COMPASSION
+  - paragraph: You are never alone on your journey at WMSU. Together, we foster empathy, respect, and mutual care.
+  - text: "#CrimsonCares #NormaliteVoice #SafeSpacesWMSU #MentalWellness #StudentSolidarity"
+  - region "Frequently Asked Questions":
+    - text: Helpful Information
+    - heading "Frequently Asked Questions" [level=2]
+    - paragraph: Quick answers about getting started, verification, and tracking a concern.
+    - group: What is CampusCare?
+    - group: Can I browse the portal before my account is fully verified?
+    - group: How do I complete verification?
+    - group: Where can I track a submitted grievance?
+    - group: Can I edit or withdraw a grievance after submitting it?
+  - text: Get In Touch
+  - heading "Contact Support & Helpdesk" [level=2]
+  - paragraph: Have questions regarding system guidelines, ticket statuses, or general campus support? Send us a message directly.
+  - complementary:
+    - heading "Office of Student Affairs (OSAS)" [level=3]
+    - paragraph: Location
+    - paragraph: Normal Road, Baliwasan, Zamboanga City, 7000 Philippines
+    - paragraph: Email Inquiries
+    - paragraph: osas@wmsu.edu.ph / campuscare@wmsu.edu.ph
+    - paragraph: Hotline
+    - paragraph: (062) 991-1771 loc. 104
+    - paragraph:
+      - strong: "Emergency Notice:"
+      - text: For immediate personal safety or urgent crisis response, contact campus security or the nearest guidance center immediately.
+  - text: Your Name
+  - textbox "Your Name"
+  - text: Email Address
+  - textbox "Email Address"
+  - text: Subject
+  - textbox "Subject"
+  - text: Message
+  - textbox "Message"
+  - button "Send Message"
+- contentinfo:
+  - paragraph: Western Mindanao State University SCGTS — © 2026 CampusCare. All rights reserved.

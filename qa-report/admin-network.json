@@ -1,0 +1,52 @@
+[
+  {
+    "tag": "admin-invalid",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "admin-invalid",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "admin-invalid",
+    "url": "http://127.0.0.1:5173/api/auth/login",
+    "status": 401
+  },
+  {
+    "tag": "admin",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "admin",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "admin",
+    "url": "http://127.0.0.1:5173/api/auth/students/2099-11452/cor",
+    "status": 404
+  },
+  {
+    "tag": "admin-5011",
+    "url": "http://127.0.0.1:5011/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "admin",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "student-receipt",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "student-receipt",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  }
+]

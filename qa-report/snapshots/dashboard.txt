@@ -1,0 +1,44 @@
+- complementary:
+  - link "CampusCare dashboard"
+  - button "Expand student sidebar"
+  - navigation "Student navigation":
+    - button "Dashboard"
+    - button "Account Verification"
+    - button "My Grievances"
+    - button "Submit Case"
+    - button "Help & Support"
+  - button "Log out"
+- banner:
+  - text: STUDENT PORTAL
+  - strong: Dashboard
+  - strong: Qa Tester
+  - text: 2099-94800
+  - button "Notifications"
+- main:
+  - paragraph: December 11, 2026
+  - heading "Welcome back, Qa Tester" [level=1]
+  - paragraph:
+    - text: "Student ID:"
+    - strong: 2099-94800
+  - paragraph: Track unresolved submissions, communicate with assigned liaisons, and view formal Redressal outcomes.
+  - button "File New Grievance"
+  - region "Grievance summary":
+    - article: Total Cases 0 Concerns submitted
+    - article: Under Review 0 Awaiting assessment
+    - article: Need Information 0 Reply requested
+    - article: In Progress 0 Being addressed
+    - article: Resolved Cases 0 Completed concerns
+    - article: Rejected Cases 0 See case history for reason
+  - heading "Recent Grievances" [level=2]
+  - text: "0"
+  - button "View All →"
+  - heading "No grievance history yet" [level=3]
+  - paragraph: Your submitted grievances will appear here.
+  - complementary:
+    - region "Recent updates":
+      - text: CAMPUSCARE
+      - heading "Recent updates" [level=2]
+      - button "See all"
+      - paragraph: Updates about your submitted concerns will appear here.
+      - button "Submit a concern"
+- contentinfo: © Western Mindanao State University • Office of Student Affairs & Grievances

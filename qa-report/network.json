@@ -1,0 +1,122 @@
+[
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/login",
+    "status": 401
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/register",
+    "status": 400
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/complaints",
+    "status": 400
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/complaints",
+    "status": 400
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/complaints/reviewers",
+    "status": 403
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/students/pending",
+    "status": 403
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/auth/accounts",
+    "status": 403
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/notices",
+    "status": 403
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/complaints/CMP-2026-1C04169B/status",
+    "status": 403
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5173/api/complaints/CMP-2099-NOCHANCE/activity",
+    "status": 404
+  },
+  {
+    "tag": "movesphere-check",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "movesphere-check",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "mobile-375",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "mobile-375",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "tablet-768",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "tablet-768",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "main",
+    "url": "http://127.0.0.1:5000/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "misc",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "misc",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "misc",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "misc",
+    "url": "http://127.0.0.1:5173/api/auth/session",
+    "status": 401
+  },
+  {
+    "tag": "misc",
+    "url": "mailto:osas@wmsu.edu.ph?subject=QA%20contact%20form%20check&body=Name%3A%20QA%20Tester%0AReply%20email%3A%20qa.contact%40wmsu.edu.ph%0A%0AQA%20automated%20check%20only.",
+    "failure": "net::ERR_ABORTED"
+  }
+]

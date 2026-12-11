@@ -1,0 +1,23 @@
+{
+ "consoleErrors": [
+  "[guest] Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "[guest] Failed to load resource: the server responded with a status of 400 (Bad Request)",
+  "[guest] Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "[admin] Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "[guest] Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "[superadmin] Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "[admin2] Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "[student-mobile] Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ],
+ "failedRequests": [],
+ "badResponses": [
+  "[guest] 401 GET /api/auth/session",
+  "[guest] 400 POST /api/auth/register",
+  "[guest] 401 POST /api/auth/login",
+  "[admin] 401 GET /api/auth/session",
+  "[guest] 403 POST /api/complaints",
+  "[superadmin] 401 GET /api/auth/session",
+  "[admin2] 401 GET /api/auth/session",
+  "[student-mobile] 401 GET /api/auth/session"
+ ]
+}

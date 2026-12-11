@@ -1,0 +1,53 @@
+{
+  "label": "pre-restart",
+  "web": "http://127.0.0.1:5173",
+  "api": "http://127.0.0.1:5011",
+  "at": "2026-12-10T19:21:24.559Z",
+  "results": [
+    {
+      "id": "F0-provision",
+      "status": "PASS",
+      "actual": "{\"adminId\":\"qa-admin-82516\",\"aId\":\"2099-82517\",\"bId\":\"2099-82518\",\"cId\":\"2099-82519\",\"complaint\":{\"id\":\"21\",\"public_id\":\"CMP-2026-QF472516\",\"status\":\"Submitted\"}}"
+    },
+    {
+      "id": "F1-health",
+      "status": "PASS",
+      "actual": "live=200 {\"status\":\"ok\"} ready=200 {\"status\":\"ok\",\"database\":\"connected\"} health=200"
+    },
+    {
+      "id": "F2-headers",
+      "status": "PASS",
+      "actual": "x-powered-by=null cache-control=no-store"
+    },
+    {
+      "id": "F3-plaintext-rejected",
+      "status": "PASS",
+      "actual": "plaintext user login -> HTTP 401 (expected 401)"
+    },
+    {
+      "id": "F4-bcrypt-login",
+      "status": "PASS",
+      "actual": "wrong=401 correct=200 cookie=set"
+    },
+    {
+      "id": "F5-privacy-link",
+      "status": "PASS",
+      "actual": "url=http://127.0.0.1:5173/#privacy hasNotice=true"
+    },
+    {
+      "id": "F6-privacy-back",
+      "status": "PASS",
+      "actual": "url=http://127.0.0.1:5173/#login"
+    },
+    {
+      "id": "F7-privacy-direct",
+      "status": "PASS",
+      "actual": "url=http://127.0.0.1:5173/#privacy"
+    },
+    {
+      "id": "F8-cleanup",
+      "status": "PASS",
+      "actual": "{\"c1\":{\"cleaned\":\"2099-82521\",\"remainingUsers\":0},\"c2\":{\"cleaned\":[\"qa-admin-82516\",\"2099-82517\",\"2099-82518\",\"2099-82519\"],\"remainingUsers\":0},\"counts\":{\"usersByRole\":[{\"role\":\"admin\",\"n\":2},{\"role\":\"student\",\"n\":14},{\"role\":\"superadmin\",\"n\":1}],\"complaintsTotal\":9}}"
+    }
+  ]
+}

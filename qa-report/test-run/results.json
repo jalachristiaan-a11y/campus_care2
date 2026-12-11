@@ -1,0 +1,331 @@
+[
+ {
+  "module": "Landing",
+  "id": "L1",
+  "title": "Landing page loads with hero and navigation",
+  "status": "PASS",
+  "evidence": "title=CampusCare | Student Grievance Portal"
+ },
+ {
+  "module": "Auth",
+  "id": "A1",
+  "title": "Login view reachable from landing",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "UI/UX",
+  "id": "R1",
+  "title": "Mobile 390px landing: no horizontal overflow",
+  "status": "PASS",
+  "evidence": "{\"scrollWidth\":390,\"innerWidth\":390,\"hasHOverflow\":false}"
+ },
+ {
+  "module": "UI/UX",
+  "id": "R2",
+  "title": "Tablet 768px landing: no horizontal overflow",
+  "status": "PASS",
+  "evidence": "{\"scrollWidth\":768,\"innerWidth\":768,\"hasHOverflow\":false}"
+ },
+ {
+  "module": "Auth",
+  "id": "A2",
+  "title": "Protected route redirects unauthenticated users to login",
+  "status": "PASS",
+  "evidence": "hash=#login loginForm=true"
+ },
+ {
+  "module": "Auth",
+  "id": "A3",
+  "title": "Empty registration is blocked (no submit)",
+  "status": "PASS",
+  "evidence": "invalidFields=6"
+ },
+ {
+  "module": "Auth",
+  "id": "A4",
+  "title": "Invalid email/password rejected with message",
+  "status": "PASS",
+  "evidence": "Enter a valid student ID, first name, last name, WMSU email, and a password between 8 and 72 bytes."
+ },
+ {
+  "module": "Auth",
+  "id": "A5",
+  "title": "Valid registration succeeds; department dropdown offered",
+  "status": "PASS",
+  "evidence": "department=Academic Affairs & Colleges"
+ },
+ {
+  "module": "Auth",
+  "id": "A6",
+  "title": "Wrong password rejected with visible error",
+  "status": "PASS",
+  "evidence": "Invalid email or password."
+ },
+ {
+  "module": "Auth",
+  "id": "A7",
+  "title": "Student login reaches dashboard",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "S1",
+  "title": "COR upload rejects non-image file (.txt)",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "S2",
+  "title": "Valid COR upload accepted (pending)",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "S3",
+  "title": "Send-code attempt shows a definite SMTP outcome",
+  "status": "PASS",
+  "evidence": "enabled=true (see screenshot)"
+ },
+ {
+  "module": "Admin",
+  "id": "D1",
+  "title": "Admin login reaches queue",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D2a",
+  "title": "Pending COR for QA student listed in Verification Reviews",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D2b",
+  "title": "Approving COR marks the student COR approved in the list",
+  "status": "PASS",
+  "evidence": "QA Student |  | 2099-99001 · qa.student@wmsu.edu.ph"
+ },
+ {
+  "module": "Student",
+  "id": "S4",
+  "title": "Grievance submitted with attachment; ticket issued",
+  "status": "PASS",
+  "evidence": "ticket=CMP-2026-A0F5522A"
+ },
+ {
+  "module": "Student",
+  "id": "S5a",
+  "title": "Submitted grievance appears in My Grievances",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "S5b",
+  "title": "Tracking view shows history and attachment opens with data (on-demand detail fetch)",
+  "status": "PASS",
+  "evidence": "href=data:image/png;base64,iVBORw0K..."
+ },
+ {
+  "module": "Student",
+  "id": "S6",
+  "title": "Edit saves and updated title is shown",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D3a",
+  "title": "Case detail shows submitted attachment",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D3b",
+  "title": "Reviewer assignment updates case (Under Review)",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D3c",
+  "title": "Mark in progress updates status",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D4a",
+  "title": "Resolve button disabled until administrator note entered",
+  "status": "PASS",
+  "evidence": "disabled=true"
+ },
+ {
+  "module": "Admin",
+  "id": "D4b",
+  "title": "Resolve with note updates status to Resolved",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "S7",
+  "title": "Student sees resolution in ticket tracking",
+  "status": "PASS",
+  "evidence": "ticket=CMP-2026-A0F5522A"
+ },
+ {
+  "module": "Admin",
+  "id": "D5",
+  "title": "Filer directory lists QA student (department shown if chosen at registration)",
+  "status": "PASS",
+  "evidence": "deptExpected=Academic Affairs & Colleges deptShown=true row=QA Student 2099-99001 Academic Affairs & Colleges qa.student@wmsu.edu.ph 1 filed Registered student Send NoticeBlock sub"
+ },
+ {
+  "module": "Admin",
+  "id": "B1a",
+  "title": "Block submissions action updates filer status",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "B1b",
+  "title": "Blocked student filing is rejected with blocked message",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "B1c",
+  "title": "Unblock restores filer status",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "C1a",
+  "title": "Direct notice submitted (appears in admin notices/success state)",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "C1b",
+  "title": "Student sees the admin notice on dashboard",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D6a",
+  "title": "Analytics overview renders summary data",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Admin",
+  "id": "D6b",
+  "title": "Analytics CSV export downloads a non-empty file",
+  "status": "PASS",
+  "evidence": "bytes=1026 name=CampusCare_Complaint_Report_2026-12-10.csv"
+ },
+ {
+  "module": "Admin",
+  "id": "SET1a",
+  "title": "Settings view exposes intake toggle + save",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Student",
+  "id": "SET1b",
+  "title": "Closed intake disables/pauses student submission",
+  "status": "PASS",
+  "evidence": "label=Intake paused disabled=true"
+ },
+ {
+  "module": "Admin",
+  "id": "SET1c",
+  "title": "Intake restored to open after test",
+  "status": "PASS",
+  "evidence": "intake=enabled"
+ },
+ {
+  "module": "Superadmin",
+  "id": "U1",
+  "title": "Superadmin console loads with overview",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Superadmin",
+  "id": "U2",
+  "title": "#admin redirects superadmin away from casework",
+  "status": "PASS",
+  "evidence": "hash=#superadmin"
+ },
+ {
+  "module": "Superadmin",
+  "id": "U3",
+  "title": "Admin account created",
+  "status": "PASS",
+  "evidence": "tempPwCandidate=EEJ7Gg…"
+ },
+ {
+  "module": "Superadmin",
+  "id": "U4",
+  "title": "Audit log shows account events",
+  "status": "PASS",
+  "evidence": "Overview Admin Accounts Portal Settings Audit Log Log out CampusCare SUPERADMIN Super Admin S Audit Log Platform administration Audit log Recent account and portal-settings changes. Super Admin cr"
+ },
+ {
+  "module": "Superadmin",
+  "id": "U5",
+  "title": "Portal settings save acknowledged",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Auth",
+  "id": "A8a",
+  "title": "Forced password-change screen on first login",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Auth",
+  "id": "A8b",
+  "title": "After change, new admin reaches admin queue",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Auth",
+  "id": "A9a",
+  "title": "Logout ends session at login view",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "Auth",
+  "id": "A9b",
+  "title": "#dashboard after logout redirects to login",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "module": "UI/UX",
+  "id": "R3",
+  "title": "Mobile dashboard no h-overflow",
+  "status": "PASS",
+  "evidence": "{\"scrollWidth\":390,\"innerWidth\":390,\"hasHOverflow\":false}"
+ }
+]
