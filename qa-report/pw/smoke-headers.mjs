@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const p = await b.newPage();
+p.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text(), JSON.stringify(m.location())); });
+p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+await p.goto('http://127.0.0.1:5000/');
+await p.waitForTimeout(3000);
+await p.goto('http://127.0.0.1:5000/#login');
+await p.waitForTimeout(2000);
+await b.close();

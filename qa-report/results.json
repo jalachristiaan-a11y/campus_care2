@@ -1,0 +1,948 @@
+{
+  "generatedAt": "2026-12-10T18:09:27.340Z",
+  "base": "http://127.0.0.1:5173",
+  "api": "http://127.0.0.1:5000",
+  "qaUser": {
+    "studentId": "2099-94800",
+    "email": "qa.1796925394800@wmsu.edu.ph"
+  },
+  "totals": {
+    "total": 92,
+    "pass": 77,
+    "fail": 15,
+    "blocked": 0
+  },
+  "bySeverity": {
+    "Critical": 12,
+    "High": 0,
+    "Medium": 1,
+    "Low": 1
+  },
+  "results": [
+    {
+      "id": "A1",
+      "module": "Reachability",
+      "title": "App responds at prompt URL http://localhost:8000",
+      "status": "FAIL",
+      "expected": "HTTP 200 MoveSphere app",
+      "actual": "{\"ok\":false,\"error\":\"ECONNREFUSED\"}",
+      "evidence": "port 8000 closed; app actually on 5173/5000",
+      "severity": "Critical"
+    },
+    {
+      "id": "A2",
+      "module": "Technical",
+      "title": "GET /api/health (DB readiness)",
+      "status": "PASS",
+      "expected": "200 {\"database\":\"connected\"}",
+      "actual": "{\"ok\":true,\"status\":200,\"body\":\"{\\\"status\\\":\\\"ok\\\",\\\"database\\\":\\\"connected\\\"}\"}",
+      "evidence": "server.cjs alias route",
+      "severity": ""
+    },
+    {
+      "id": "A3",
+      "module": "Technical",
+      "title": "GET /api/health/live and /api/health/ready defined in server.cjs:37-51",
+      "status": "FAIL",
+      "expected": "200 on both",
+      "actual": "live=404 ready=404 (running :5000 process is stale; restart needed)",
+      "evidence": "server.cjs:37-51 vs live probe",
+      "severity": "Medium"
+    },
+    {
+      "id": "A4",
+      "module": "Identity",
+      "title": "Running app is MoveSphere Logistics",
+      "status": "FAIL",
+      "expected": "Title/branding = MoveSphere",
+      "actual": "title=\"CampusCare | Student Grievance Portal\"",
+      "evidence": "index.html title CampusCare; package.json name campuscare-grievances",
+      "severity": "Critical"
+    },
+    {
+      "id": "A5",
+      "module": "UI/Navigation",
+      "title": "Landing nav buttons (About/Community/FAQ/Contact) respond",
+      "status": "PASS",
+      "expected": "All scroll/click without error",
+      "actual": "About Us:ok, Community:ok, FAQ:ok, Contact:ok",
+      "evidence": "screenshots/01-landing-desktop.png",
+      "severity": ""
+    },
+    {
+      "id": "B1",
+      "module": "Authentication",
+      "title": "Password Show/Hide toggle",
+      "status": "PASS",
+      "expected": "type password->text on Show",
+      "actual": "before=password after=text",
+      "evidence": "login form toggle",
+      "severity": ""
+    },
+    {
+      "id": "B2",
+      "module": "Authentication",
+      "title": "Invalid login rejected with generic error (no account enumeration)",
+      "status": "PASS",
+      "expected": "Shows \"Invalid email or password\", stays on login",
+      "actual": "...oncerns, and access ombudsman support. |  | Invalid email or password. | ACCOUNT ID OR WMSU EMAIL | PASSWORD | Hide | Log in |  | Don't have an active tracking ID? Register account |  | © Western Mind...",
+      "evidence": "screenshots/02-login-invalid.png",
+      "severity": ""
+    },
+    {
+      "id": "B3",
+      "module": "Authentication",
+      "title": "Registration rejects non-WMSU email + malformed student ID (server validation)",
+      "status": "PASS",
+      "expected": "400 validation message shown",
+      "actual": "...to register your WMSU account. |  | Enter a valid student ID, first name, last name, WMSU email, and a password between 8 and 72 bytes. | Student ID | First Name | Last Name | University Email | Password | Show | Register | Back to Log In...",
+      "evidence": "screenshots/03-register-invalid.png",
+      "severity": ""
+    },
+    {
+      "id": "B4",
+      "module": "Authentication",
+      "title": "Registration password minLength=8 enforced",
+      "status": "PASS",
+      "expected": "Submit blocked for 5-char password",
+      "actual": "validityTooShort=true stillOnRegister=true",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "B5",
+      "module": "Authentication",
+      "title": "Valid QA student registration saves (201) and redirects to login",
+      "status": "PASS",
+      "expected": "Success message then login view",
+      "actual": "...WMSU community. |  | Welcome to CampusCare |  | Sign in to track your grievances, submit new concerns, and access ombudsman support. |  | ACCOUNT ID OR WMSU EMAIL | PASSWORD | Hide | Log in |  | Don't have an active tracking ID? Register acco...",
+      "evidence": "screenshots/04-after-register.png",
+      "severity": ""
+    },
+    {
+      "id": "C-dashboard",
+      "module": "Permissions",
+      "title": "Unauthenticated #dashboard is protected (redirect to login)",
+      "status": "PASS",
+      "expected": "Redirect #login",
+      "actual": "url=http://127.0.0.1:5173/#login",
+      "evidence": "screenshots/05-protected-dashboard.png",
+      "severity": ""
+    },
+    {
+      "id": "C-admin",
+      "module": "Permissions",
+      "title": "Unauthenticated #admin is protected (redirect to login)",
+      "status": "PASS",
+      "expected": "Redirect #login",
+      "actual": "url=http://127.0.0.1:5173/#login",
+      "evidence": "screenshots/05-protected-admin.png",
+      "severity": ""
+    },
+    {
+      "id": "C-superadmin",
+      "module": "Permissions",
+      "title": "Unauthenticated #superadmin is protected (redirect to login)",
+      "status": "PASS",
+      "expected": "Redirect #login",
+      "actual": "url=http://127.0.0.1:5173/#login",
+      "evidence": "screenshots/05-protected-superadmin.png",
+      "severity": ""
+    },
+    {
+      "id": "C-submit-grievance",
+      "module": "Permissions",
+      "title": "Unauthenticated #submit-grievance is protected (redirect to login)",
+      "status": "PASS",
+      "expected": "Redirect #login",
+      "actual": "url=http://127.0.0.1:5173/#login",
+      "evidence": "screenshots/05-protected-submit-grievance.png",
+      "severity": ""
+    },
+    {
+      "id": "D1",
+      "module": "Security/API",
+      "title": "D1 -> HTTP 401",
+      "status": "PASS",
+      "expected": "HTTP 401",
+      "actual": "HTTP 401 {\"message\":\"A valid session is required.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D2",
+      "module": "Security/API",
+      "title": "D2 -> HTTP 401",
+      "status": "PASS",
+      "expected": "HTTP 401",
+      "actual": "HTTP 401 {\"message\":\"A valid session is required.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D3",
+      "module": "Security/API",
+      "title": "D3 -> HTTP 401",
+      "status": "PASS",
+      "expected": "HTTP 401",
+      "actual": "HTTP 401 {\"message\":\"A valid session is required.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D4",
+      "module": "Security/API",
+      "title": "D4 -> HTTP 401",
+      "status": "PASS",
+      "expected": "HTTP 401",
+      "actual": "HTTP 401 {\"message\":\"A valid session is required.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D5",
+      "module": "Security/API",
+      "title": "D5 -> HTTP 403",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"This request could not be verified. Refresh the page and try again.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D5b",
+      "module": "Security/API",
+      "title": "CSRF: POST without X-CSRF-Protection header rejected (403, see D5)",
+      "status": "PASS",
+      "expected": "403 before auth logic",
+      "actual": "covered by D5 probe",
+      "evidence": "middleware/csrfProtection.cjs:8-12",
+      "severity": ""
+    },
+    {
+      "id": "D6",
+      "module": "MoveSphere API",
+      "title": "D6 -> HTTP 404",
+      "status": "FAIL",
+      "expected": "HTTP 404",
+      "actual": "HTTP 404 <!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/ :: MoveSphere endpoint ABSENT (spec FAIL)",
+      "evidence": "",
+      "severity": "Critical"
+    },
+    {
+      "id": "D7",
+      "module": "MoveSphere API",
+      "title": "D7 -> HTTP 404",
+      "status": "FAIL",
+      "expected": "HTTP 404",
+      "actual": "HTTP 404 <!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/ :: MoveSphere endpoint ABSENT (spec FAIL)",
+      "evidence": "",
+      "severity": "Critical"
+    },
+    {
+      "id": "D8",
+      "module": "MoveSphere API",
+      "title": "D8 -> HTTP 404",
+      "status": "FAIL",
+      "expected": "HTTP 404",
+      "actual": "HTTP 404 <!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/ :: MoveSphere endpoint ABSENT (spec FAIL)",
+      "evidence": "",
+      "severity": "Critical"
+    },
+    {
+      "id": "D9",
+      "module": "MoveSphere API",
+      "title": "D9 -> HTTP 404",
+      "status": "FAIL",
+      "expected": "HTTP 404",
+      "actual": "HTTP 404 <!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/ :: MoveSphere endpoint ABSENT (spec FAIL)",
+      "evidence": "",
+      "severity": "Critical"
+    },
+    {
+      "id": "D10",
+      "module": "Database/Postgres",
+      "title": "PostgreSQL reachable; user counts by role (no PII/passwords read)",
+      "status": "PASS",
+      "expected": "Role counts returned",
+      "actual": "{\"usersByRole\":[{\"role\":\"admin\",\"n\":1},{\"role\":\"student\",\"n\":11},{\"role\":\"superadmin\",\"n\":1}],\"complaintsTotal\":9}",
+      "evidence": "config/db.cjs pg Pool; tail of counts query",
+      "severity": ""
+    },
+    {
+      "id": "E1",
+      "module": "Student (Customer analog)",
+      "title": "Valid QA student login reaches student dashboard",
+      "status": "PASS",
+      "expected": "Redirect #dashboard",
+      "actual": "url=http://127.0.0.1:5173/#dashboard",
+      "evidence": "screenshots/06-dashboard.png",
+      "severity": ""
+    },
+    {
+      "id": "E2",
+      "module": "Student",
+      "title": "Unverified/COR-pending student is blocked from filing (403 path visible or form gated)",
+      "status": "PASS",
+      "expected": "Verification/COR gate message",
+      "actual": "STUDENT PORTAL | Submit Case | QT | Qa Tester | 2099-94800 | Verify your account before filing |  | Before filing a grievance, please verify your WMSU email and submit your COR for administrator approval. |  | Verify here | © Western Mindanao State University | ",
+      "evidence": "screenshots/07-submit-gated.png",
+      "severity": ""
+    },
+    {
+      "id": "E3",
+      "module": "Database/Postgres",
+      "title": "QA setup: mark QA student verified+COR approved in Postgres",
+      "status": "PASS",
+      "expected": "users row updated",
+      "actual": "{\"seeded\":{\"id\":\"2099-94800\",\"email\":\"qa.1796925394800@wmsu.edu.ph\",\"role\":\"student\",\"cor_status\":\"approved\",\"verified\":true}}",
+      "evidence": "dbsetup.cjs seed (cleanup at end)",
+      "severity": ""
+    },
+    {
+      "id": "E4",
+      "module": "Student",
+      "title": "Dashboard sidebar tabs clickable",
+      "status": "PASS",
+      "expected": "All tabs respond",
+      "actual": "Dashboard:ok, Account Verification:ok, My Grievances:ok, Submit Case:ok",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E5",
+      "module": "Communication",
+      "title": "Notifications bell/panel opens (student inbox)",
+      "status": "PASS",
+      "expected": "Panel visible",
+      "actual": "STUDENT PORTAL | Dashboard | QT | Qa Tester | 2099-94800 | Notifications |  | All caught up |  | No grievance notifications yet. |  | December 11, 2026 |  | Welcome back, Qa Tester |  | Student ID: 2099-94800 |  | ",
+      "evidence": "screenshots/08-notifications.png",
+      "severity": ""
+    },
+    {
+      "id": "E6",
+      "module": "Student/Validation",
+      "title": "Empty submit shows category/required validation",
+      "status": "PASS",
+      "expected": "Inline validation error",
+      "actual": "STUDENT PORTAL | Submit Case | QT | Qa Tester | 2099-94800 | NEW SUBMISSION | File a grievance |  | Share the details of your concern. Your submission will be handled confidentially. |  | Category | Select a category | Subje",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E7",
+      "module": "Student/Booking analog",
+      "title": "Valid grievance submission succeeds with ticket ID (data saved)",
+      "status": "PASS",
+      "expected": "Success modal + CMP- ticket id",
+      "actual": "ticket=CMP-2026-1C04169B",
+      "evidence": "screenshots/09-submit-success.png",
+      "severity": ""
+    },
+    {
+      "id": "E8",
+      "module": "Student",
+      "title": "Complaint appears in My Grievances and persists after reload",
+      "status": "PASS",
+      "expected": "Ticket listed before+after reload",
+      "actual": "ticket=CMP-2026-1C04169B listed=true",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E8b",
+      "module": "Student",
+      "title": "Complaint persists after page reload (Postgres)",
+      "status": "PASS",
+      "expected": "Listed after reload",
+      "actual": "ticket=CMP-2026-1C04169B",
+      "evidence": "screenshots/10-my-grievances.png",
+      "severity": ""
+    },
+    {
+      "id": "E9",
+      "module": "Student/Validation",
+      "title": "API rejects invalid category (400)",
+      "status": "PASS",
+      "expected": "HTTP 400",
+      "actual": "HTTP 400 {\"message\":\"Provide a valid category, subject, details, and an urgency level from 1 to 4.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E10",
+      "module": "Student/Validation",
+      "title": "API rejects urgency=9 (400)",
+      "status": "PASS",
+      "expected": "HTTP 400",
+      "actual": "HTTP 400 {\"message\":\"Provide a valid category, subject, details, and an urgency level from 1 to 4.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E11",
+      "module": "Permissions",
+      "title": "Student forbidden from admin reviewers endpoint (403)",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"You do not have permission to perform this action.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E12",
+      "module": "Permissions",
+      "title": "Student forbidden from admin COR-review list (403)",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"Only administrators can review student verification records.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E13",
+      "module": "Permissions",
+      "title": "Student forbidden from superadmin accounts (403)",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"You do not have permission to perform this action.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E14",
+      "module": "Permissions",
+      "title": "Student forbidden from posting admin notices (403)",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"You do not have permission to perform this action.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E15",
+      "module": "Permissions",
+      "title": "Student forbidden from admin status update (403)",
+      "status": "PASS",
+      "expected": "HTTP 403",
+      "actual": "HTTP 403 {\"message\":\"You do not have permission to perform this action.\"}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E16",
+      "module": "Student/Tracking analog",
+      "title": "Own complaint activity/timeline loads (200)",
+      "status": "PASS",
+      "expected": "HTTP 200 activity[]",
+      "actual": "HTTP 200 {\"activity\":[{\"id\":\"28\",\"type\":\"submitted\",\"message\":\"Complaint submitted.\",\"actor\":\"QA Tester\",\"actorRole\":\"student\",\"c",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E17",
+      "module": "Student",
+      "title": "Unknown complaint activity -> 404",
+      "status": "PASS",
+      "expected": "HTTP 404",
+      "actual": "HTTP 404",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E18",
+      "module": "Student",
+      "title": "Edit grievance (Submitted/unassigned) saves",
+      "status": "PASS",
+      "expected": "\"changes saved\" or edited title shown",
+      "actual": "...My Grievances | > | CMP-2026-1C04169B |  | Your changes were saved successfully. |  | COMPLAINT · CMP-2026-1C04169B | QA Test Grievance - EDITED by Playwright | Submitted Dec 11, 2026, 1:57 AM | Submitted | Submitted · D...",
+      "evidence": "screenshots/11-edited.png",
+      "severity": ""
+    },
+    {
+      "id": "E19",
+      "module": "Student",
+      "title": "Withdraw grievance updates status to Withdrawn",
+      "status": "PASS",
+      "expected": "Status Withdrawn after confirm dialog",
+      "actual": "...formation | In Progress | Resolved | Rejected | Withdrawn | Closed | Department | All | Awaiting assignment | CMP-2026-1C04169B | Academic Affairs | QA Test Grievance - EDITED by Playwright |  | QA automated test complaint. Pl...",
+      "evidence": "dialogs=[{\"tag\":\"main\",\"type\":\"confirm\",\"message\":\"Withdraw CMP-2026-1C04169B? This cannot be undone, and the complaint will no longer be processed.\"}] screenshots/12-withdrawn.png",
+      "severity": ""
+    },
+    {
+      "id": "E20",
+      "module": "Authentication",
+      "title": "Logout ends session and returns to login",
+      "status": "PASS",
+      "expected": "#login view",
+      "actual": "url=http://127.0.0.1:5173/#login",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E21",
+      "module": "Authentication",
+      "title": "Session invalid after logout (new request 401)",
+      "status": "PASS",
+      "expected": "HTTP 401 no-cookie",
+      "actual": "HTTP 401",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "E22",
+      "module": "Permissions",
+      "title": "Protected #dashboard redirects to login after logout",
+      "status": "PASS",
+      "expected": "#login",
+      "actual": "http://127.0.0.1:5173/#login",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "F1",
+      "module": "MoveSphere/Driver",
+      "title": "MoveSphere driver/customer/booking/payment/delivery features present in UI",
+      "status": "FAIL",
+      "expected": "Terms/features visible",
+      "actual": "present=[none] pageTextStart=\"campuscare scgts about us community faq contact log in your voice, our commitment.  a simple and secure platform for stu\"",
+      "evidence": "landing DOM text scan; grep zero hits for driver/booking/payment/customer in repo",
+      "severity": "Critical"
+    },
+    {
+      "id": "F-driver",
+      "module": "MoveSphere",
+      "title": "Route #driver exists",
+      "status": "FAIL",
+      "expected": "Dedicated view",
+      "actual": "url=http://127.0.0.1:5173/#driver body=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitmen\"",
+      "evidence": "getInitialView default=landing (App.jsx:92); no such view",
+      "severity": "Critical"
+    },
+    {
+      "id": "F-customer",
+      "module": "MoveSphere",
+      "title": "Route #customer exists",
+      "status": "FAIL",
+      "expected": "Dedicated view",
+      "actual": "url=http://127.0.0.1:5173/#customer body=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitmen\"",
+      "evidence": "getInitialView default=landing (App.jsx:92); no such view",
+      "severity": "Critical"
+    },
+    {
+      "id": "F-bookings",
+      "module": "MoveSphere",
+      "title": "Route #bookings exists",
+      "status": "FAIL",
+      "expected": "Dedicated view",
+      "actual": "url=http://127.0.0.1:5173/#bookings body=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitmen\"",
+      "evidence": "getInitialView default=landing (App.jsx:92); no such view",
+      "severity": "Critical"
+    },
+    {
+      "id": "F-payments",
+      "module": "MoveSphere",
+      "title": "Route #payments exists",
+      "status": "FAIL",
+      "expected": "Dedicated view",
+      "actual": "url=http://127.0.0.1:5173/#payments body=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitmen\"",
+      "evidence": "getInitialView default=landing (App.jsx:92); no such view",
+      "severity": "Critical"
+    },
+    {
+      "id": "F-deliveries",
+      "module": "MoveSphere",
+      "title": "Route #deliveries exists",
+      "status": "FAIL",
+      "expected": "Dedicated view",
+      "actual": "url=http://127.0.0.1:5173/#deliveries body=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitmen\"",
+      "evidence": "getInitialView default=landing (App.jsx:92); no such view",
+      "severity": "Critical"
+    },
+    {
+      "id": "G-mobile-375",
+      "module": "UI/UX/Responsive",
+      "title": "mobile-375: login usable, no horizontal overflow, no broken <img>",
+      "status": "PASS",
+      "expected": "scrollWidth<=375, brokenImgs=0",
+      "actual": "{\"sw\":375,\"iw\":375,\"brokenImgs\":[]}",
+      "evidence": "screenshots/13-login-mobile-375.png",
+      "severity": ""
+    },
+    {
+      "id": "G-mobile-375-input",
+      "module": "UI/UX/Responsive",
+      "title": "mobile-375: login inputs accept typing",
+      "status": "PASS",
+      "expected": "value retained",
+      "actual": "qa-mobile-check@wmsu.edu.ph",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "G-tablet-768",
+      "module": "UI/UX/Responsive",
+      "title": "tablet-768: login usable, no horizontal overflow, no broken <img>",
+      "status": "PASS",
+      "expected": "scrollWidth<=768, brokenImgs=0",
+      "actual": "{\"sw\":768,\"iw\":768,\"brokenImgs\":[]}",
+      "evidence": "screenshots/13-login-tablet-768.png",
+      "severity": ""
+    },
+    {
+      "id": "G-tablet-768-input",
+      "module": "UI/UX/Responsive",
+      "title": "tablet-768: login inputs accept typing",
+      "status": "PASS",
+      "expected": "value retained",
+      "actual": "qa-mobile-check@wmsu.edu.ph",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "G-prod",
+      "module": "Technical",
+      "title": "Production build (:5000 dist) loads with correct title",
+      "status": "PASS",
+      "expected": "CampusCare title from dist",
+      "actual": "title=\"CampusCare | Student Grievance Portal\"",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "I1",
+      "module": "UI/UX",
+      "title": "Footer \"Data Privacy (RA 10173)\" link shows privacy content",
+      "status": "FAIL",
+      "expected": "Privacy notice displayed",
+      "actual": "url=http://127.0.0.1:5173/#privacy bodyStart=\"CampusCare SCGTS About Us Community FAQ Contact Log In Your voice, our commitment.  A simple and secure platfo\"",
+      "evidence": "screenshots/14-privacy-link.png (expected landing dump)",
+      "severity": "Low"
+    },
+    {
+      "id": "I2",
+      "module": "UI/Navigation",
+      "title": "Landing contact form submit gives feedback (mailto handoff disclosed in UI)",
+      "status": "PASS",
+      "expected": "Inline status \"Your email app should open...\" (no backend send)",
+      "actual": "...rest guidance center immediately. |  | Your email app should open with your message ready to send. |  | Your Name | Email Address | Subject | Message | Send Message |  | Western Mindanao State Univers...",
+      "evidence": "screenshots/15-contact-form.png",
+      "severity": ""
+    },
+    {
+      "id": "H1",
+      "module": "Technical/Console",
+      "title": "No uncaught JS pageerrors during flows",
+      "status": "PASS",
+      "expected": "0 pageerrors",
+      "actual": "0 pageerrors; 23 resource-load error logs (all expected 401/400/403/404 probes, classified)",
+      "evidence": "console.json",
+      "severity": ""
+    },
+    {
+      "id": "H1b",
+      "module": "Technical/Console",
+      "title": "Console resource errors are only expected-status probes (no unexpected 5xx JS/resource failures)",
+      "status": "PASS",
+      "expected": "All resource errors in {401,400,403,404}",
+      "actual": "23 entries",
+      "evidence": "console.json",
+      "severity": ""
+    },
+    {
+      "id": "H2",
+      "module": "Technical/Network",
+      "title": "No failed/5xx network requests (excluding expected 401/403 auth probes)",
+      "status": "PASS",
+      "expected": "0 failures/5xx (mailto: handoff excluded, see I2)",
+      "actual": "0 failures (see network.json); total >=400 captured=24",
+      "evidence": "network.json",
+      "severity": ""
+    },
+    {
+      "id": "Z1",
+      "module": "Cleanup",
+      "title": "QA test data removed from Postgres (user + complaints)",
+      "status": "PASS",
+      "expected": "0 remaining QA users",
+      "actual": "{\"cleaned\":\"2099-94800\",\"remainingUsers\":0} verifyBeforeCleanup={\"user\":{\"id\":\"2099-94800\",\"email\":\"qa.1796925394800@wmsu.edu.ph\",\"role\":\"student\",\"cor_status\":\"approved\",\"verified\":true},\"complaints\":[{\"public_id\":\"CMP-2026-1C04169B\",\"title\":\"QA Test Grievance - EDITED by Playwright\",\"status\":\"Withdrawn\"}]}",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "D11",
+      "module": "Admin/Driver",
+      "title": "Admin & Driver role login test",
+      "status": "PASS",
+      "expected": "Admin tested separately with credentials; driver absent (no such role)",
+      "actual": "Superseded by disposable-QA-admin suite NA0-NA16/NZ1-NZ2 (admin=qa-admin-11450); driver role does not exist (see F1/F-driver Critical fails).",
+      "evidence": "admin-results.json; screenshots/20-33 admin suite",
+      "severity": ""
+    },
+    {
+      "id": "NA0",
+      "module": "Admin/Setup",
+      "title": "Disposable QA admin + seeded students/COR/complaint provisioned in Postgres (must_change_password=false)",
+      "status": "PASS",
+      "expected": "admin+3 students+complaint rows created",
+      "actual": "{\"adminId\":\"qa-admin-11450\",\"aId\":\"2099-11451\",\"bId\":\"2099-11452\",\"cId\":\"2099-11453\",\"complaint\":{\"id\":\"20\",\"public_id\":\"CMP-2026-QA081450\",\"status\":\"Submitted\"}}",
+      "evidence": "dbsetup.cjs setup-admin-suite; cleanup at NZ2",
+      "severity": ""
+    },
+    {
+      "id": "NA1",
+      "module": "Admin/Authentication",
+      "title": "Invalid admin login rejected (generic error, stays on login)",
+      "status": "PASS",
+      "expected": "\"Invalid email or password\"",
+      "actual": "...oncerns, and access ombudsman support. |  | Invalid email or password. | ACCOUNT ID OR WMSU EMAIL | PASSWORD | Show | Log in |  | Don't have an active tracking ID? Register account |  | © Western Mindanao State...",
+      "evidence": "screenshots/20-admin-invalid-login.png",
+      "severity": ""
+    },
+    {
+      "id": "NA2",
+      "module": "Admin/Dashboard",
+      "title": "Valid QA admin login lands on admin console (#admin, no forced password change)",
+      "status": "PASS",
+      "expected": "#admin queue view",
+      "actual": "url=http://127.0.0.1:5173/#admin",
+      "evidence": "screenshots/21-admin-queue.png",
+      "severity": ""
+    },
+    {
+      "id": "NA3",
+      "module": "Admin/Grievance Queue",
+      "title": "Queue lists seeded complaint CMP-2026-QA081450 (nav via dom-fallback)",
+      "status": "PASS",
+      "expected": "Complaint row visible in All Cases",
+      "actual": "listed=true",
+      "evidence": "screenshots/21-admin-queue.png",
+      "severity": ""
+    },
+    {
+      "id": "NA3b",
+      "module": "Admin/Grievance Queue",
+      "title": "Complaint detail opens (title/category/filer/reviewer section)",
+      "status": "PASS",
+      "expected": "Detail view with case data",
+      "actual": "...iting assignment\tUnassigned\t | Submitted | \tQA Admin Queue Test Complaint\t |  | #CMP-2026-0F748FD8\t | ON | Onyx F. Bagarinao | 2025-02972 | \tSafety and Security\t1 · Low\t | Overdue by 1052h | \tAwaiting assignment\tUnassign...",
+      "evidence": "screenshots/22-admin-detail.png",
+      "severity": ""
+    },
+    {
+      "id": "NA4",
+      "module": "Admin/Assignment",
+      "title": "Reviewer assignment via detail select -> QA Admin shown, status Under Review",
+      "status": "PASS",
+      "expected": "Assigned reviewer = QA Admin Tester; status Under Review",
+      "actual": "...derate\t | Due in 36h | \tAwaiting assignment\tQA Admin Tester\t | Under Review | \tQA Admin Queue Test Complaint\t |  | #CMP-2026-0F748FD8\t | ON | Onyx F. Bagarinao | 2025-02972 | \tSafety and Security\t1 · Low\t | Overdue by 1052...",
+      "evidence": "screenshots/23-admin-assigned.png",
+      "severity": ""
+    },
+    {
+      "id": "NA5",
+      "module": "Admin/Communication",
+      "title": "Admin response posts to complaint timeline (empty-response button disabled check included)",
+      "status": "PASS",
+      "expected": "Response visible in activity timeline",
+      "actual": "emptyDisabled=true ...e Administrator | 12/11/2026, 2:08:23 AM |  | QA admin response from Playwright E2E. Please see your case update. |  | Add a response for the student | 0/3000 | Add response | ...",
+      "evidence": "screenshots/24-admin-response.png",
+      "severity": ""
+    },
+    {
+      "id": "NA6",
+      "module": "Admin/Status",
+      "title": "Mark in progress -> status In Progress",
+      "status": "PASS",
+      "expected": "Status pill In Progress",
+      "actual": "...ce Queue | Case #CMP-2026-QA081450 marked In Progress. | LIVE QUEUE | Grievance Queue |  | Manage, review, and dispatch incoming student grievance cases. |  | AY 2025-2026 | TE...",
+      "evidence": "screenshots/25-admin-inprogress.png",
+      "severity": ""
+    },
+    {
+      "id": "NA7",
+      "module": "Admin/Status",
+      "title": "Resolve with administrator note -> status Resolved",
+      "status": "PASS",
+      "expected": "Status Resolved after note",
+      "actual": "...ce Queue | Case #CMP-2026-QA081450 marked Resolved. | LIVE QUEUE | Grievance Queue |  | Manage, review, and dispatch incoming student grievance cases. |  | AY 2025-2026 | TERM 1 | All Cases 10 | Submi...",
+      "evidence": "screenshots/26-admin-resolved.png",
+      "severity": ""
+    },
+    {
+      "id": "NA8a",
+      "module": "Admin/Verification (document review)",
+      "title": "Verification Reviews lists both pending-COR QA students",
+      "status": "PASS",
+      "expected": "Bravo + Charlie pending articles",
+      "actual": "bravo=true charlie=true",
+      "evidence": "screenshots/27-admin-verification.png",
+      "severity": ""
+    },
+    {
+      "id": "NA8b",
+      "module": "Admin/Verification (document review)",
+      "title": "GET /api/auth/students/pending as admin -> 200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200 {\"students\":[{\"id\":\"2099-11453\",\"full_name\":\"QA Student Charlie\",\"email\":\"qa.stuc.1796926081450@wmsu.edu.ph\",\"email_verified_at\":\"2026-12-10T18:08:02.413Z\",\"cor",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "NA8c",
+      "module": "Admin/Verification (document review)",
+      "title": "View COR opens preview dialog for pending student",
+      "status": "FAIL",
+      "expected": "COR preview dialog visible",
+      "actual": "dialogs=0",
+      "evidence": "screenshots/28-admin-cor-preview.png",
+      "severity": ""
+    },
+    {
+      "id": "NA17",
+      "module": "Technical",
+      "title": "Fresh API process (:5011, current server.cjs) health/live + health/ready -> 200 (proves A3 = stale :5000 process only)",
+      "status": "PASS",
+      "expected": "200/200",
+      "actual": "{\"live\":200,\"ready\":200}",
+      "evidence": "qa-report/api5011.log",
+      "severity": ""
+    },
+    {
+      "id": "NA8f",
+      "module": "Admin/Verification (document review)",
+      "title": "View COR preview dialog works against current code (:5011 fresh process, dist build)",
+      "status": "PASS",
+      "expected": "COR preview dialog visible",
+      "actual": "dialogs=1 url=http://127.0.0.1:5011/#admin",
+      "evidence": "screenshots/28b-admin-cor-preview-5011.png",
+      "severity": ""
+    },
+    {
+      "id": "NA8d",
+      "module": "Admin/Verification (document review)",
+      "title": "Approve COR -> Bravo leaves pending list",
+      "status": "PASS",
+      "expected": "Bravo no longer pending",
+      "actual": "bravoStillListed=false",
+      "evidence": "screenshots/29-admin-cor-approved.png",
+      "severity": ""
+    },
+    {
+      "id": "NA8e",
+      "module": "Admin/Verification (document review)",
+      "title": "Reject COR -> Charlie leaves pending list",
+      "status": "PASS",
+      "expected": "Charlie no longer pending",
+      "actual": "charlieStillListed=false",
+      "evidence": "screenshots/29-admin-cor-approved.png",
+      "severity": ""
+    },
+    {
+      "id": "NA9",
+      "module": "Admin/Communication (notices)",
+      "title": "Direct notice posted to student inbox + appears in sent history",
+      "status": "PASS",
+      "expected": "Subject visible in history after post",
+      "actual": "...ces. Email delivery is not configured. |  | QA Admin Notice - E2E check | Delivered |  | To: QA Student Alpha (2099-11451) • Hearing Schedule |  | Dec 11, 2026, 2:08 AM | A reviewer was assigned t...",
+      "evidence": "screenshots/30-admin-notice.png",
+      "severity": ""
+    },
+    {
+      "id": "NA11",
+      "module": "Admin/Reports (Web Analytics)",
+      "title": "Web Analytics loads (metrics + Export report, no alert error)",
+      "status": "PASS",
+      "expected": "Analytics view with export affordance",
+      "actual": "exportBtn=true alerts=0 ... patterns, and export reports. |  | Refresh | Export report | DATE RANGE | All time | Today | Last 7 days | Last 28 days | This month | Last month | This year | Cus...",
+      "evidence": "screenshots/31-admin-analytics.png",
+      "severity": ""
+    },
+    {
+      "id": "NA12",
+      "module": "Admin/Reports (Web Analytics)",
+      "title": "CSV export downloads a non-empty report file",
+      "status": "PASS",
+      "expected": "Downloaded .csv > 0 bytes",
+      "actual": "file=CampusCare_Complaint_Report_2026-12-10.csv bytes=1055",
+      "evidence": "qa-report/analytics-export.csv",
+      "severity": ""
+    },
+    {
+      "id": "NA13",
+      "module": "Admin/Navigation",
+      "title": "Live Grievances/Departments/Student Filers/Settings sections load without alert errors (Settings viewed only, not mutated)",
+      "status": "PASS",
+      "expected": "All sections render",
+      "actual": "Live Grievances:ok, Departments:ok, Student Filers:ok, Settings:ok",
+      "evidence": "screenshots/32-admin-settings.png",
+      "severity": ""
+    },
+    {
+      "id": "NA14",
+      "module": "Admin/API",
+      "title": "Admin API positives: reviewers 200 incl. QA admin, analytics overview 200, session role=admin",
+      "status": "PASS",
+      "expected": "All 200",
+      "actual": "reviewers=200 hasQA=true analytics=200 session=200",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "NA15",
+      "module": "Admin/Validation",
+      "title": "Notice form blocks empty subject (required validation)",
+      "status": "PASS",
+      "expected": "Subject validity.valueMissing=true",
+      "actual": "valueMissing=true",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "NA16",
+      "module": "Admin/Authentication",
+      "title": "Admin logout -> login view + session 401 afterwards",
+      "status": "PASS",
+      "expected": "#login + HTTP 401",
+      "actual": "url=http://127.0.0.1:5173/#login session=401",
+      "evidence": "",
+      "severity": ""
+    },
+    {
+      "id": "NA10",
+      "module": "Communication (student receipt)",
+      "title": "Student A receives admin notice + reviewer-assignment notification via /api/notices",
+      "status": "PASS",
+      "expected": "HTTP 200 and QA notice present",
+      "actual": "status=200 qaNotice=true reviewerNotif=true subjects=[\"QA Admin Notice - E2E check\",\"A reviewer was assigned to your complaint\"]",
+      "evidence": "screenshots/33-student-receipt.png",
+      "severity": ""
+    },
+    {
+      "id": "NZ1",
+      "module": "Database/Postgres",
+      "title": "DB verify: complaint Resolved+assigned to QA admin, Bravo COR approved, Charlie rejected, notice stored",
+      "status": "PASS",
+      "expected": "Resolved/assigned/approved/rejected/>=1 notice",
+      "actual": "{\"users\":[{\"id\":\"2099-11451\",\"role\":\"student\",\"cor_status\":\"approved\",\"is_active\":true,\"must_change_password\":false},{\"id\":\"2099-11452\",\"role\":\"student\",\"cor_status\":\"approved\",\"is_active\":true,\"must_change_password\":false},{\"id\":\"2099-11453\",\"role\":\"student\",\"cor_status\":\"rejected\",\"is_active\":true,\"must_change_password\":false},{\"id\":\"qa-admin-11450\",\"role\":\"admin\",\"cor_status\":\"pending\",\"is_active\":true,\"must_change_password\":false}],\"complaint\":{\"public_id\":\"CMP-2026-QA081450\",\"status\":\"Resolved\",\"assigned_admin_id\":\"qa-admin-11450\"},\"qaNoticesToStudentA\":1,\"activity\":[{\"event_type\":\"submitted\",\"actor_role\":\"student\"},{\"event_type\":\"reviewer_assigned\",\"actor_role\":\"admin\"},{\"event_type\":\"response\",\"actor_role\":\"admin\"},{\"event_type\":\"status\",\"actor_role\":\"admin\"},{\"event_type\":\"resolution\",\"actor_role\":\"admin\"}]}",
+      "evidence": "dbsetup verify-admin-suite before cleanup",
+      "severity": ""
+    },
+    {
+      "id": "NZ2",
+      "module": "Cleanup",
+      "title": "Disposable QA admin + students deleted from Postgres (counts restored)",
+      "status": "PASS",
+      "expected": "0 QA users remain",
+      "actual": "{\"cleaned\":[\"qa-admin-11450\",\"2099-11451\",\"2099-11452\",\"2099-11453\"],\"remainingUsers\":0} counts={\"usersByRole\":[{\"role\":\"admin\",\"n\":1},{\"role\":\"student\",\"n\":10},{\"role\":\"superadmin\",\"n\":1}],\"complaintsTotal\":9}",
+      "evidence": "",
+      "severity": ""
+    }
+  ],
+  "adminSuite": {
+    "file": "admin-results.json",
+    "qaAdminId": "qa-admin-11450",
+    "publicId": "CMP-2026-QA081450"
+  }
+}
