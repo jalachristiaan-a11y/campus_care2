@@ -15,9 +15,9 @@ Successful logins use an opaque, server-managed session stored in PostgreSQL. Th
 
 ## Administrator roles
 
-Students use the student portal. Admins handle grievance operations, including access to complaint-level records. The Superadmin has a separate platform console for aggregate complaint counts, portal settings, admin account management, and audit history; Superadmins cannot access grievance casework or individual complaint records. Superadmins can reset admin passwords; resets revoke active sessions, issue a one-time temporary password, and require a password change at next sign-in. Admin accounts cannot be deactivated while active complaints are assigned to them, and deactivation revokes their active sessions. New admin accounts and the bootstrapped Superadmin must change their temporary password at first sign-in.
+Students use the student portal. Admins handle grievance operations, including access to complaint-level records. Superadmins can use the full admin casework portal and the separate platform console for aggregate complaint counts, portal settings, platform account management, and audit history. Admins cannot access superadmin account management or audit history. Superadmins can promote admins and demote superadmins; multiple superadmins are supported. Role changes revoke the affected account's active sessions. Superadmins can reset admin passwords; resets revoke active sessions, issue a one-time temporary password, and require a password change at next sign-in. Admin accounts cannot be deactivated while active complaints are assigned to them, and deactivation revokes their active sessions. New admin accounts and the bootstrapped Superadmin must change their temporary password at first sign-in.
 
-After running `npm run db:init`, bootstrap the single active Superadmin from a trusted server environment. Set `CAMPUSCARE_PROVISION_PASSWORD` privately; the provisioning script stores only a bcrypt hash and does not print the password:
+After running `npm run db:init`, bootstrap an initial Superadmin from a trusted server environment. Set `CAMPUSCARE_PROVISION_PASSWORD` privately; the provisioning script stores only a bcrypt hash and does not print the password:
 
 ```powershell
 $env:CAMPUSCARE_PROVISION_PASSWORD = "<temporary-password>"
@@ -25,7 +25,7 @@ npm run account:add -- SUPERADMIN "CampusCare Superadmin" superadmin@wmsu.edu.ph
 Remove-Item Env:CAMPUSCARE_PROVISION_PASSWORD
 ```
 
-The database reserves `superadmin@wmsu.edu.ph` for the Superadmin role and permits only one active Superadmin. The Superadmin Console cannot create or change Superadmin accounts.
+The Superadmin Console can promote existing admin accounts and demote superadmin accounts. Multiple active superadmins are allowed.
 
 ## Complaint workflow
 

@@ -6,7 +6,7 @@ const db = require('../config/db.cjs');
 const { verifyBcryptPassword } = require('../config/passwordAuth.cjs');
 const createRequestRateLimiter = require('../middleware/requestRateLimit.cjs');
 const { requireSuperAdmin } = require('../middleware/authMiddleware.cjs');
-const { ADMIN_ROLES, ROLES } = require('../middleware/rolePermissions.cjs');
+const { ADMIN_ROLES, ROLES, canManageAccountRole } = require('../middleware/rolePermissions.cjs');
 const {
   authenticateSession,
   clearSessionCookie,
@@ -80,11 +80,11 @@ const createMailer = () => {
 router.get('/accounts', authenticateSession, requireSuperAdmin, async (_req, res) => {
   try {
     const result = await db.query(
-      `SELECT id, full_name, email, is_active, created_at
+      `SELECT id, full_name, email, role, is_active, created_at
        FROM users
-       WHERE role = $1
+       WHERE role = ANY($1::varchar[])
        ORDER BY full_name, id`,
-      [ROLES.ADMIN],
+      [[ROLES.ADMIN, ROLES.SUPERADMIN]],
     );
     return res.json({ accounts: result.rows });
   } catch (error) {
@@ -206,6 +206,67 @@ router.post('/accounts', authenticateSession, requireSuperAdmin, async (req, res
     }
     console.error('Admin account creation error:', error);
     return res.status(500).json({ message: 'Unable to create the admin account.' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.patch('/accounts/:accountId/role', authenticateSession, requireSuperAdmin, async (req, res) => {
+  const accountId = typeof req.params.accountId === 'string' ? req.params.accountId.trim() : '';
+  const role = req.body?.role;
+  if (!ACCOUNT_ID_PATTERN.test(accountId) || ![ROLES.ADMIN, ROLES.SUPERADMIN].includes(role)) {
+    return res.status(400).json({ message: 'Provide a valid account ID and role.' });
+  }
+  if (!canManageAccountRole(req.user.role, role)) {
+    return res.status(403).json({ message: 'You cannot assign that account role.' });
+  }
+
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const currentResult = await client.query(
+      `SELECT id, full_name, email, role, is_active, created_at
+       FROM users WHERE id = $1 AND role = ANY($2::varchar[]) FOR UPDATE`,
+      [accountId, [ROLES.ADMIN, ROLES.SUPERADMIN]],
+    );
+    const account = currentResult.rows[0];
+    if (!account) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ message: 'Admin account not found.' });
+    }
+    if (account.role === role) {
+      await client.query('COMMIT');
+      transactionStarted = false;
+      return res.json({ account });
+    }
+    const result = await client.query(
+      `UPDATE users SET role = $1 WHERE id = $2
+       RETURNING id, full_name, email, role, is_active, created_at`,
+      [role, accountId],
+    );
+    await client.query('DELETE FROM user_sessions WHERE user_id = $1', [accountId]);
+    await client.query(
+      `INSERT INTO admin_audit_log
+         (actor_user_id, actor_role, action, target_type, target_id, details)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [req.user.id, req.user.role, role === ROLES.SUPERADMIN ? 'admin_account_promoted' : 'superadmin_account_demoted',
+        'superadmin_account', accountId, JSON.stringify({ previousRole: account.role, role })],
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return res.json({ account: result.rows[0] });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try { await client.query('ROLLBACK'); } catch (rollbackError) {
+        console.error('Account role update rollback error:', rollbackError);
+      }
+    }
+    console.error('Account role update error:', error);
+    return res.status(500).json({ message: 'Unable to update the account role.' });
   } finally {
     if (client) client.release();
   }

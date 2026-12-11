@@ -128,7 +128,7 @@ export default function CampusCareLanding({ isAuthenticated = false, onLogin }) 
   ];
   const tags = ['#CrimsonCares', '#NormaliteVoice', '#SafeSpacesWMSU', '#MentalWellness', '#StudentSolidarity'];
   return (
-    <div className="relative min-h-screen overflow-clip bg-[#f7f8fa] font-sans text-slate-800 selection:bg-rose-100 selection:text-rose-600">
+    <div className="relative min-h-screen overflow-clip bg-[#f7f8fa] text-slate-800 selection:bg-rose-100 selection:text-rose-600">
       <div
         className="fixed inset-0 z-0 pointer-events-none bg-cover bg-center opacity-25 blur-[2px]"
         style={{

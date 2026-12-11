@@ -28,6 +28,12 @@ import CorPreviewModal from './CorPreviewModal.jsx';
 import { apiRequest } from './apiClient.js';
 import campusCareLogo from './assets/campuscare-logo.png';
 import { compareOpenComplaintsFirst } from './complaintOrdering.js';
+import {
+  getComplaintProgress,
+  getComplaintStepTone,
+  PROGRESS_TONE_COLORS,
+  PROGRESS_TONE_CLASSES,
+} from './complaintProgress.js';
 import { getUrgencyLevel } from './urgencyLevels.js';
 import useScrollReveal from './useScrollReveal.js';
 import './GrievanceQueue.css';
@@ -870,30 +876,20 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
   const selectedCaseSubmittedAt = selectedCase ? new Date(selectedCase.submittedAt) : null;
   const selectedCaseAllowsResponse = selectedCase
     && !['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(selectedCase.status);
-  const selectedCaseProgressIndex = selectedCase?.status === 'Under Review'
-    ? 1
-    : selectedCase?.status === 'In Progress'
-      ? 2
-      : ['Resolved', 'Rejected', 'Withdrawn', 'Closed'].includes(selectedCase?.status)
-        ? 3
-        : -1;
-  const selectedCaseTimeline = [
-    'Submitted',
-    'Under Review',
-    'In Progress',
-    selectedCase?.status === 'Need More Information'
-      ? 'Need More Info'
-      : selectedCase?.status === 'Rejected'
-        ? 'Rejected'
-        : selectedCase?.status === 'Withdrawn'
-          ? 'Withdrawn'
-          : selectedCase?.status === 'Closed'
-            ? 'Closed'
-            : 'Resolved',
-  ];
+  const selectedCaseProgress = getComplaintProgress(selectedCase?.status);
+  const selectedCaseProgressIndex = selectedCaseProgress.progressIndex;
+  const selectedCaseTimeline = selectedCaseProgress.steps;
+  const selectedCaseActiveTone = PROGRESS_TONE_CLASSES[selectedCaseProgress.tone];
+  const getProgressStepClasses = (step, index) => {
+    if (index > selectedCaseProgressIndex) return 'h-2 bg-slate-200';
+    const toneClasses = PROGRESS_TONE_CLASSES[getComplaintStepTone(step)];
+    return `${index === selectedCaseProgressIndex ? 'h-3' : 'h-2.5'} ${toneClasses.bar} ${
+      index === selectedCaseProgressIndex ? `ring-2 ring-offset-2 ${toneClasses.ring}` : ''
+    }`;
+  };
 
   return (
-    <div className="admin-dashboard app-viewport-shell flex bg-slate-100 text-slate-700 font-sans p-2 sm:p-4">
+    <div className="admin-dashboard app-viewport-shell flex bg-slate-100 text-slate-700 p-2 sm:p-4">
       {/* Container Card */}
       <div className="flex flex-1 bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
         
@@ -995,6 +991,15 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm font-bold tracking-tight text-slate-900">CampusCare</span>
                   <span className="hidden rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500 sm:inline">ADMIN</span>
+                  {user.role === 'superadmin' && (
+                    <button
+                      type="button"
+                      onClick={() => { window.location.hash = '#superadmin'; }}
+                      className="rounded-lg border border-[#800020] bg-[#800020] px-3 py-2 text-xs font-semibold text-white hover:bg-[#650019]"
+                    >
+                      Superadmin console
+                    </button>
+                  )}
                 </span>
               </div>
 
@@ -2044,27 +2049,15 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
 
                 <div className="mt-5 border-b border-slate-200 pb-4">
                   <div className="mb-3 flex items-center justify-between gap-3">
-                    <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-bold ${
-                      selectedCase.status === 'Resolved'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : selectedCase.status === 'Rejected'
-                          ? 'bg-rose-100 text-rose-800'
-                        : selectedCase.status === 'Need More Information'
-                          ? 'bg-violet-100 text-violet-800'
-                        : selectedCase.status === 'Withdrawn'
-                          ? 'bg-slate-100 text-slate-700'
-                        : selectedCase.status === 'Closed'
-                          ? 'bg-slate-100 text-slate-700'
-                          : selectedCase.status === 'In Progress'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-amber-100 text-amber-800'
-                    }`}>
+                    <span className={`inline-flex items-center rounded-full border px-3 py-1.5 text-[11px] font-bold ${selectedCaseActiveTone.badge}`}>
                       {selectedCase.status}
                     </span>
                     <span className="text-right text-[11px] text-slate-500">
                       {selectedCase.status === 'Withdrawn'
                         ? 'This complaint was withdrawn.'
-                        : 'Case progress'}
+                        : selectedCaseProgressIndex >= 0
+                          ? `Current stage: ${selectedCaseTimeline[selectedCaseProgressIndex]}`
+                          : 'Progress unavailable'}
                     </span>
                   </div>
 
@@ -2072,19 +2065,36 @@ export default function GrievanceQueue({ user = {}, onLogout }) {
                     {selectedCaseTimeline.map((step, index) => (
                       <span
                         key={step}
-                        className={`h-1.5 rounded-full transition-colors ${
-                          index <= selectedCaseProgressIndex ? 'bg-[#1f7af2]' : 'bg-slate-200'
-                        }`}
+                        aria-hidden="true"
+                        className={`rounded-full transition-all duration-300 ${getProgressStepClasses(step, index)}`}
+                        style={index <= selectedCaseProgressIndex
+                          ? { backgroundColor: PROGRESS_TONE_COLORS[getComplaintStepTone(step)] }
+                          : undefined}
                       />
                     ))}
                   </div>
 
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] text-slate-600 sm:grid-cols-4">
                     {selectedCaseTimeline.map((step, index) => (
-                      <span key={step} className="inline-flex min-w-0 items-center gap-1.5">
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                          index <= selectedCaseProgressIndex ? 'bg-[#1f7af2]' : 'bg-slate-300'
-                        }`} />
+                      <span
+                        key={step}
+                        aria-current={index === selectedCaseProgressIndex ? 'step' : undefined}
+                        className={`inline-flex min-w-0 items-center gap-1.5 ${
+                          index > selectedCaseProgressIndex
+                            ? 'text-slate-500'
+                            : `${index === selectedCaseProgressIndex ? 'font-bold' : 'font-semibold'} ${PROGRESS_TONE_CLASSES[getComplaintStepTone(step)].label}`
+                        }`}
+                      >
+                        <span
+                          className={`h-3 w-3 shrink-0 rounded-full border-2 border-white shadow-sm ${
+                            index > selectedCaseProgressIndex
+                              ? 'bg-slate-300'
+                              : PROGRESS_TONE_CLASSES[getComplaintStepTone(step)].bar
+                          }`}
+                          style={index <= selectedCaseProgressIndex
+                            ? { backgroundColor: PROGRESS_TONE_COLORS[getComplaintStepTone(step)] }
+                            : undefined}
+                        />
                         <span className="truncate">{step}</span>
                       </span>
                     ))}

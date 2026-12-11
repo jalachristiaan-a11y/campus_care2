@@ -2,7 +2,6 @@
   min-height: 100vh;
   background-color: #f1f3f6;
   color: #1f2937;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -77,8 +76,8 @@
   letter-spacing: -0.02em;
 }
 
-.hero-blue-accent {
-  color: #00a3ff;
+.hero-crimson-accent {
+  color: #fecdd3;
 }
 
 .hero-subtext {

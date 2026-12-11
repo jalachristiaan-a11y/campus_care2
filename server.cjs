@@ -39,6 +39,16 @@ app.get('/api/health', readinessHandler);
 require('./routes/AnalyticsRoutes.cjs')({ app, pool: db, requireAdmin });
 
 app.use('/api', apiNotFoundHandler);
+// Baseline hardening for the SPA shell and static assets. The API carries its
+// own stricter headers in configureAppSecurity(); these directives are safe
+// for static content and close clickjacking/framing exposure on the portal UI.
+app.use((_req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  next();
+});
 app.use(express.static(distDirectory));
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/')) {

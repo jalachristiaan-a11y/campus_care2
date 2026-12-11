@@ -177,12 +177,12 @@ export default function App() {
         setCurrentView('login');
         return;
       }
-      if (authSession?.user.role === 'superadmin' && requestedView !== 'superadmin' && requestedView !== 'privacy') {
+      if (authSession?.user.role === 'superadmin' && !['superadmin', 'admin', 'privacy'].includes(requestedView)) {
         window.location.hash = '#superadmin';
         setCurrentView('superadmin');
         return;
       }
-      if (requestedView === 'admin' && authSession?.user.role !== 'admin') {
+      if (requestedView === 'admin' && !['admin', 'superadmin'].includes(authSession?.user.role)) {
         const destination = getDefaultViewForUser(authSession.user);
         window.location.hash = `#${destination}`;
         setCurrentView(destination);
@@ -226,7 +226,6 @@ export default function App() {
     if (
       !authSession
       || authSession.user.mustChangePassword
-      || authSession.user.role === 'superadmin'
     ) return undefined;
 
     let active = true;
@@ -581,7 +580,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-view-transition min-h-screen w-full bg-[#f3f4f6] flex items-center justify-center p-4 md:p-8 font-sans antialiased">
+    <div className="app-view-transition min-h-screen w-full bg-[#f3f4f6] flex items-center justify-center p-4 md:p-8 antialiased">
       <div className="w-full max-w-[1080px] bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[640px] border border-gray-100" data-scroll-reveal>
         <a
           href="#landing"

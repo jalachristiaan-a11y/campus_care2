@@ -41,7 +41,7 @@ const privacySections = [
 
 export default function PrivacyNotice({ onBackToLogin, onGoToLanding }) {
   return (
-    <div className="app-view-transition min-h-screen w-full bg-[#f3f4f6] px-4 py-8 sm:px-6 md:py-12 font-sans antialiased text-slate-800">
+    <div className="app-view-transition min-h-screen w-full bg-[#f3f4f6] px-4 py-8 sm:px-6 md:py-12 antialiased text-slate-800">
       <main className="mx-auto max-w-4xl rounded-3xl border border-gray-200/80 bg-white shadow-xl overflow-hidden">
         <header className="border-b border-gray-100 bg-gradient-to-r from-[#800020] to-[#5e0017] px-6 py-7 text-white sm:px-10">
           <div className="flex flex-wrap items-center justify-between gap-4">

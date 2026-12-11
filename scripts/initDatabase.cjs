@@ -83,17 +83,7 @@ const initializeDatabase = async () => {
       DROP CONSTRAINT IF EXISTS users_superadmin_email_check
     `);
     await client.query(`
-      ALTER TABLE users
-      ADD CONSTRAINT users_superadmin_email_check
-      CHECK (
-        (role = 'superadmin' AND lower(email) = 'superadmin@wmsu.edu.ph')
-        OR (role <> 'superadmin' AND lower(email) <> 'superadmin@wmsu.edu.ph')
-      )
-    `);
-    await client.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS users_single_active_superadmin_idx
-      ON users (role)
-      WHERE role = 'superadmin' AND is_active = TRUE
+      DROP INDEX IF EXISTS users_single_active_superadmin_idx
     `);
     await client.query(`
       DO $$

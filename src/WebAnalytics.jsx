@@ -329,7 +329,7 @@ export default function WebAnalytics({ onViewComplaint }) {
   async function generate() {
     setBusy(true);
     try {
-      const day = new Date().toISOString().slice(0, 10);
+      const day = iso(new Date());
       const name = `CampusCare_Complaint_Report_${day}.${fmt}`;
       let count = table.total;
       let truncatedNote = '';

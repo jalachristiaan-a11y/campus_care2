@@ -25,6 +25,8 @@ const auditActionLabels = {
   admin_account_deactivated: 'deactivated an admin account',
   admin_account_reactivated: 'reactivated an admin account',
   admin_account_password_reset: 'reset the password for an admin account',
+  admin_account_promoted: 'promoted an admin account to superadmin',
+  superadmin_account_demoted: 'demoted a superadmin account to admin',
   superadmin_account_bootstrapped: 'bootstrapped the superadmin account',
   portal_settings_updated: 'updated portal settings',
 };
@@ -156,6 +158,24 @@ export default function SuperadminConsole({ user, onLogout }) {
     }
   };
 
+  const handleAccountRole = async (account) => {
+    const role = account.role === 'admin' ? 'superadmin' : 'admin';
+    const action = role === 'superadmin' ? 'Promote' : 'Demote';
+    if (!window.confirm(`${action} ${account.full_name} ${role === 'superadmin' ? 'to superadmin' : 'to admin'}? Their active sessions will end.`)) return;
+    setStatusSaving((current) => ({ ...current, [account.id]: true }));
+    setSaveError('');
+    try {
+      await apiRequest(`/api/auth/accounts/${encodeURIComponent(account.id)}/role`, {
+        method: 'PATCH', body: JSON.stringify({ role }),
+      });
+      await loadData();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to update the account role.');
+    } finally {
+      setStatusSaving((current) => ({ ...current, [account.id]: false }));
+    }
+  };
+
   const handleResetPassword = async (account) => {
     if (!window.confirm(
       `Reset ${account.full_name}'s password? This will end their active sessions and require a password change at next sign-in.`,
@@ -213,7 +233,7 @@ export default function SuperadminConsole({ user, onLogout }) {
   const showSidebarLabels = sidebarExpanded || menuOpen;
 
   return (
-    <div className="app-viewport-shell flex bg-slate-100 p-2 font-sans text-slate-700 sm:p-4">
+    <div className="app-viewport-shell flex bg-slate-100 p-2 text-slate-700 sm:p-4">
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl">
         {menuOpen && (
           <button
@@ -318,6 +338,13 @@ export default function SuperadminConsole({ user, onLogout }) {
                 </span>
               </div>
               <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => { window.location.hash = '#admin'; }}
+                  className="rounded-lg border border-[#800020] bg-[#800020] px-3 py-2 text-xs font-semibold text-white hover:bg-[#650019]"
+                >
+                  Admin casework
+                </button>
                 <span className="hidden max-w-48 truncate text-xs font-medium text-slate-600 sm:inline">
                   {user.fullName || user.universityEmail}
                 </span>
@@ -432,7 +459,7 @@ export default function SuperadminConsole({ user, onLogout }) {
                 <button
                   type="submit"
                   disabled={isLoading || settingsSaving || Boolean(loadError)}
-                  className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-lg bg-[#800020] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#650019] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {settingsSaving ? 'Saving…' : 'Save settings'}
                 </button>
@@ -448,7 +475,7 @@ export default function SuperadminConsole({ user, onLogout }) {
             <header className="space-y-2 border-b border-slate-200 pb-5">
               <h2 id="superadmin-accounts-title" className="text-lg font-semibold text-slate-900">Administrator access</h2>
               <p className="max-w-3xl text-sm leading-6 text-slate-600">
-                Create, reset, and deactivate admin accounts. New or reset passwords are temporary and must be changed at next sign-in.
+                Create and manage admin and superadmin access. New or reset passwords are temporary and must be changed at next sign-in. Multiple superadmins are supported.
               </p>
             </header>
             <section className="space-y-4">
@@ -462,7 +489,7 @@ export default function SuperadminConsole({ user, onLogout }) {
                       onChange={(event) => setForm({ ...form, id: event.target.value })}
                       maxLength={20}
                       autoComplete="off"
-                      pattern="[A-Za-z0-9-]{1,20}"
+                      pattern="[A-Za-z0-9\-]{1,20}"
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
                       required
                     />
@@ -544,7 +571,7 @@ export default function SuperadminConsole({ user, onLogout }) {
                 <section className="space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900">Administrator accounts</h3>
+                    <h3 className="text-base font-semibold text-slate-900">Platform accounts</h3>
                     <p className="mt-1 text-sm text-slate-600">Deactivation revokes active sessions and blocks future sign-ins.</p>
                   </div>
                   <button type="button" onClick={loadData} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800">
@@ -552,7 +579,7 @@ export default function SuperadminConsole({ user, onLogout }) {
                   </button>
                 </div>
                 {accounts.length === 0 ? (
-                  <p className="py-6 text-sm text-slate-600">No admin accounts have been created yet.</p>
+                  <p className="py-6 text-sm text-slate-600">No platform accounts have been created yet.</p>
                 ) : (
                   <div className="overflow-x-auto border-y border-slate-200">
                     <table className="w-full min-w-[760px] border-collapse text-left text-sm">
@@ -572,20 +599,28 @@ export default function SuperadminConsole({ user, onLogout }) {
                             </td>
                             <td className="px-3 py-4">
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">
-                                {account.is_active ? 'Active' : 'Deactivated'}
+                                {account.role === 'superadmin' ? 'Superadmin' : 'Admin'} · {account.is_active ? 'Active' : 'Deactivated'}
                               </span>
                             </td>
                             <td className="px-3 py-4 text-right">
                               <div className="flex justify-end gap-2">
-                                <button
+                                {account.role === 'admin' && <button
                                   type="button"
                                   onClick={() => handleResetPassword(account)}
                                   disabled={Boolean(passwordResetting[account.id]) || Boolean(statusSaving[account.id])}
                                   className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   {passwordResetting[account.id] ? 'Resetting…' : 'Reset password'}
-                                </button>
+                                </button>}
                                 <button
+                                  type="button"
+                                  onClick={() => handleAccountRole(account)}
+                                  disabled={Boolean(statusSaving[account.id]) || Boolean(passwordResetting[account.id])}
+                                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {statusSaving[account.id] ? 'Updating…' : account.role === 'admin' ? 'Promote' : 'Demote'}
+                                </button>
+                                {account.role === 'admin' && <button
                                   type="button"
                                   onClick={() => handleAccountStatus(account)}
                                   disabled={Boolean(statusSaving[account.id]) || Boolean(passwordResetting[account.id])}
@@ -594,7 +629,7 @@ export default function SuperadminConsole({ user, onLogout }) {
                                   {statusSaving[account.id]
                                     ? 'Updating…'
                                     : account.is_active ? 'Deactivate' : 'Reactivate'}
-                                </button>
+                                </button>}
                               </div>
                             </td>
                           </tr>
